@@ -187,6 +187,8 @@ To publish to ETX, NMI, AV, and MB in the same application instance, enable mult
 - `AV_MQTT_ENABLED="True"` when including AV
 - `MB_MQTT_ENABLED="True"` when including MB
 
+For an AV broker that requires credentials, set `AV_MQTT_USERNAME` and `AV_MQTT_PASSWORD`. Use an `ssl://` broker URI to encrypt the connection. Leave both credentials unset for anonymous AV brokers.
+
 ### ETX + NMI deployment profile templates
 
 Two deployment profile templates are included:

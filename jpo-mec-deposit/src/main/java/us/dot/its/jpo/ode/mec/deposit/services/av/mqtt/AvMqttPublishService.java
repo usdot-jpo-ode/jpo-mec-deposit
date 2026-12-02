@@ -128,12 +128,24 @@ public class AvMqttPublishService {
     String clientId = properties.getClientId() == null || properties.getClientId().isBlank()
         ? "jpo-mec-deposit-av-" + UUID.randomUUID() : properties.getClientId();
     mqttClient = new MqttClient(serverUri, clientId);
+    mqttClient.connect(buildConnectOptions(serverUri, properties));
+  }
+
+  static MqttConnectOptions buildConnectOptions(String serverUri, AvMqttProperties properties) {
     MqttConnectOptions options = new MqttConnectOptions();
     options.setServerURIs(new String[] {serverUri});
     options.setCleanSession(true);
     options.setAutomaticReconnect(true);
     options.setConnectionTimeout(10);
     options.setKeepAliveInterval(30);
-    mqttClient.connect(options);
+    String username = properties.getUsername();
+    String password = properties.getPassword();
+    if (username != null && !username.isBlank()) {
+      options.setUserName(username);
+      if (password != null && !password.isEmpty()) {
+        options.setPassword(password.toCharArray());
+      }
+    }
+    return options;
   }
 }

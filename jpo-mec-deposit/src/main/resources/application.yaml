@@ -140,6 +140,8 @@ mec-deposit:
           enabled: ${AV_MQTT_ENABLED:false}
           broker-uri: ${AV_MQTT_BROKER_URI:}
           client-id: ${AV_MQTT_CLIENT_ID:jpo-mec-deposit-av}
+          username: ${AV_MQTT_USERNAME:}
+          password: ${AV_MQTT_PASSWORD:}
           qos: ${AV_MQTT_QOS:0}
           max-messages-per-second: ${AV_MQTT_PUBLISH_RATE:100}
           precision: ${AV_MQTT_PRECISION:7}
