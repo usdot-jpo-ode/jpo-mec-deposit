@@ -38,6 +38,8 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.RegistrationConfigurati
 @Slf4j
 @Component
 public class PartnerClient {
+  private static final String ETX_PATH = "/prd/v3/providers/etx";
+
   private final ObjectMapper mapper;
   private final EtxProperties etxProperties;
   private final PartnerApiProperties partnerApiProperties;
@@ -267,7 +269,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientRegistrationResponse> response =
-          restTemplate.exchange(partnerApiProperties.getBaseUri() + "/prd/v2/registration",
+          restTemplate.exchange(partnerApiProperties.getBaseUri() + ETX_PATH + "/registration",
               HttpMethod.POST, entity, ClientRegistrationResponse.class);
 
       return response.getBody();
@@ -292,7 +294,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientRegistrationGetResponse> response = restTemplate.exchange(
-          partnerApiProperties.getBaseUri() + "/prd/v2/registration?DeviceID=" + deviceID,
+          partnerApiProperties.getBaseUri() + ETX_PATH + "/registration?DeviceID=" + deviceID,
           HttpMethod.GET, entity, ClientRegistrationGetResponse.class);
 
       return response.getBody();
@@ -326,7 +328,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientConnectionResponse> response =
-          restTemplate.exchange(partnerApiProperties.getBaseUri() + "/prd/v2/connection",
+          restTemplate.exchange(partnerApiProperties.getBaseUri() + ETX_PATH + "/connection",
               HttpMethod.POST, entity, ClientConnectionResponse.class);
 
       return response.getBody();

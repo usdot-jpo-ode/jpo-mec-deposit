@@ -7,13 +7,19 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.lang.Nullable;
+import us.dot.its.jpo.asn.j2735.r2024.Common.IntersectionReferenceID;
+import us.dot.its.jpo.asn.j2735.r2024.Common.Position3D;
+import us.dot.its.jpo.asn.j2735.r2024.Common.TemporaryID;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxDepositorType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageTarget;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.EtxRegistrationRefreshService;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MqttFanoutException;
+import us.dot.its.jpo.ode.mec.deposit.utils.PositionConversionUtil;
 
 /**
  * Abstract base class for MQTT depositors. Extends {@link AbstractDepositor} to provide common MQTT
@@ -60,6 +66,9 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
         log.warn("Registration refresh was triggered due to MQTT publish failures");
       }
     }
+    if (e instanceof MqttFanoutException fanoutException) {
+      topics = fanoutException.getTopics();
+    }
     super.handleProcessingError(e, topics, odeReceivedAtMillis, asn1Hex);
   }
 
@@ -84,5 +93,18 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
       refreshService.recordSuccess();
     }
     super.handleProcessingSuccess(topics, odeReceivedAt, depositedAt, asn1Hex, mqttBrokerTargets);
+  }
+
+  @Nullable
+  protected static String senderId(@Nullable TemporaryID id) {
+    return id == null ? null : id.getValue();
+  }
+
+  protected static MessageTarget intersectionTarget(IntersectionReferenceID id,
+      @Nullable Position3D refPoint) {
+    String senderId = String.valueOf(id.getId().getValue());
+    return refPoint == null ? MessageTarget.of(senderId)
+        : MessageTarget.at(PositionConversionUtil.convertRefPointToLat(refPoint),
+            PositionConversionUtil.convertRefPointToLon(refPoint), senderId);
   }
 }

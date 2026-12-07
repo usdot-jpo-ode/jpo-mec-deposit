@@ -1,32 +1,46 @@
 package us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
+import java.util.Optional;
+import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
+import us.dot.its.jpo.ode.mec.deposit.provider.LoadedProvider;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.BrokerPublisher;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.DepositMessage;
+import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttProtobufBuilder;
 
 /**
- * ETX target publisher.
+ * Publishes to ETX, whose topics are built in code and whose connection needs registration.
  */
-@Component
-@ConditionalOnProperty(value = {"mec-deposit.etx.enabled"}, havingValue = "true")
 public class EtxBrokerPublisher implements BrokerPublisher {
   private final EtxMqttPublishService etxMqttPublishService;
+  private final EtxMqttProperties mqttProperties;
 
-  public EtxBrokerPublisher(EtxMqttPublishService etxMqttPublishService) {
+  /**
+   * Creates the publisher.
+   */
+  public EtxBrokerPublisher(EtxMqttPublishService etxMqttPublishService,
+      EtxMqttProperties mqttProperties) {
     this.etxMqttPublishService = etxMqttPublishService;
+    this.mqttProperties = mqttProperties;
   }
 
   @Override
-  public MqttBrokerTarget target() {
-    return MqttBrokerTarget.ETX;
+  public String provider() {
+    return LoadedProvider.ETX;
+  }
+
+  @Override
+  public Optional<BrokerPublishPayload> prepare(DepositMessage message) {
+    byte[] payload = EtxMqttProtobufBuilder.toEtxMqttWirePayload(message.message(),
+        mqttProperties.getMessageFormat(), message.depositedAt(), message.latitude(),
+        message.longitude());
+    return Optional.of(new BrokerPublishPayload(message.etxTopics().get(), payload));
   }
 
   @Override
   public void publish(BrokerPublishPayload payload, boolean retain) {
-    for (String topic : payload.getTopics()) {
-      etxMqttPublishService.publishAsn1Bytes(topic, payload.getPayload(), retain);
+    for (String topic : payload.topics()) {
+      etxMqttPublishService.publishAsn1Bytes(topic, payload.payload(), retain);
     }
   }
 }

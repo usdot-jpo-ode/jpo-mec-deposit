@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.Geohash;
 import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
-import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.NmiMqttTopicBuilder;
+import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttTopicBuilder;
 
 class ProviderTopicBuilderTest {
   private static final double LAT = 42.3314;
@@ -23,8 +23,8 @@ class ProviderTopicBuilderTest {
   @ParameterizedTest
   @CsvSource({"42.3314,-83.0458", "39.7,-105.2", "-33.86,151.2", "0,0"})
   void nmiTopicMatchesTheTopicUsedBefore(double lat, double lon) {
-    String before = NmiMqttTopicBuilder.buildTopicFromCoordinates(lat, lon, 7,
-        us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType.MAP);
+    String before =
+        "v1/g32/" + EtxMqttTopicBuilder.getPubGeoHash(lat, lon, 7).replace("/-", "") + "/18";
     assertEquals(Optional.of(before),
         build("v1/g32/@/18", new Geohash("@", 7), MessageTarget.at(lat, lon, "1")));
   }

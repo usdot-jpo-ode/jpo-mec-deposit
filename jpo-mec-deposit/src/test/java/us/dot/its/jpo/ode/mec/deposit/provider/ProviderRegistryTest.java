@@ -31,6 +31,7 @@ import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
+import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
 
 /** Runs the registry against a real HTTP server, covering each startup failure case. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -105,7 +106,9 @@ class ProviderRegistryTest {
         new PartnerClient(new EtxProperties(), api, rest, new ObjectMapper()));
     MqttProvidersProperties properties = new MqttProvidersProperties();
     properties.setProviders(List.of(keys));
-    return new ProviderRegistry(properties, new ProviderClient(api, tokens, rest), localEnabled) {
+    MbMqttProperties mb = new MbMqttProperties();
+    mb.setEnabled(localEnabled);
+    return new ProviderRegistry(properties, new ProviderClient(api, tokens, rest), mb) {
       @Override
       void pause(Duration delay) {
         pauses.add(delay);

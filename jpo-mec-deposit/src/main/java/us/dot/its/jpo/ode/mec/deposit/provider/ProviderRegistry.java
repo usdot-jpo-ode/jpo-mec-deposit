@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
@@ -23,6 +23,7 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
+import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
 
 /**
@@ -32,6 +33,7 @@ import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopi
  */
 @Slf4j
 @Component
+@DependsOn("removedSettingsCheck")
 public class ProviderRegistry {
   /** Waits between attempts: five retries over about a minute. */
   static final List<Duration> RETRY_DELAYS = List.of(Duration.ofSeconds(2), Duration.ofSeconds(5),
@@ -39,21 +41,20 @@ public class ProviderRegistry {
 
   private final MqttProvidersProperties properties;
   private final ProviderClient client;
-  private final boolean localProviderEnabled;
+  private final MbMqttProperties mbProperties;
   private Map<String, LoadedProvider> providers = Map.of();
 
   /**
    * Creates the registry.
    *
-   * @param localProviderEnabled whether the locally configured MB broker is enabled, so the service
-   *        still has somewhere to publish when no API provider can be used
+   * @param mbProperties the locally configured MB broker; if enabled, the service still has
+   *        somewhere to publish when no API provider can be used
    */
   public ProviderRegistry(MqttProvidersProperties properties, ProviderClient client,
-      @Value("${mec-deposit.etx.mqtt-brokers.mb.mqtt.enabled:false}")
-      boolean localProviderEnabled) {
+      MbMqttProperties mbProperties) {
     this.properties = properties;
     this.client = client;
-    this.localProviderEnabled = localProviderEnabled;
+    this.mbProperties = mbProperties;
   }
 
   /**
@@ -82,7 +83,7 @@ public class ProviderRegistry {
         log.error("MQTT provider '{}' will not be published to: {}", key, describe(e));
       }
     }
-    if (loaded.isEmpty() && !localProviderEnabled) {
+    if (loaded.isEmpty() && !mbProperties.isEnabled()) {
       throw new IllegalStateException(
           "None of the providers in MQTT_PROVIDERS can be used: " + keys);
     }

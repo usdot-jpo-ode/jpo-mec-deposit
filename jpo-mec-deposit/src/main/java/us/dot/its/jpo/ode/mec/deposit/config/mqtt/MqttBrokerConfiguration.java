@@ -1,98 +1,119 @@
 package us.dot.its.jpo.ode.mec.deposit.config.mqtt;
 
-import java.util.Collections;
-import java.util.EnumSet;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
-import us.dot.its.jpo.ode.mec.deposit.models.av.mqtt.AvMqttProperties;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
+import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
-import us.dot.its.jpo.ode.mec.deposit.models.nmi.mqtt.NmiMqttProperties;
+import us.dot.its.jpo.ode.mec.deposit.provider.LoadedProvider;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.Geohash;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.provider.MqttProvidersProperties;
+import us.dot.its.jpo.ode.mec.deposit.provider.ProviderMqttClient;
+import us.dot.its.jpo.ode.mec.deposit.provider.ProviderRegistry;
+import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxBrokerPublisher;
+import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.BrokerPublisher;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.ProviderBrokerPublisher;
+import us.dot.its.jpo.ode.mec.deposit.utils.MessageTypeDetector;
 
 /**
- * Exposes nested MQTT broker settings as beans for constructor injection.
+ * Creates the publishers for the providers loaded at startup, plus the locally configured MB
+ * broker.
  */
+@Slf4j
 @Configuration
 public class MqttBrokerConfiguration {
+  private static final String MB = "mb";
 
-  /**
-   * Resolves the set of active {@link MqttBrokerTarget}s from ETX MQTT routing configuration and
-   * the set of registered {@link BrokerPublisher} beans.
-   *
-   * <p>When multi-broker mode is enabled the configured target list is used directly. When
-   * single-broker mode is active the ETX {@code brokerType} property maps to the corresponding
-   * target. In both cases the result is intersected with registered publishers — a target without a
-   * publisher is silently dropped. If the intersection is empty all registered publishers are
-   * treated as active (safe fallback).
-   */
+  /** ETX MQTT settings. */
   @Bean
-  public Set<MqttBrokerTarget> mqttActiveTargets(EtxMqttProperties mqttProperties,
-      List<BrokerPublisher> brokerPublishers) {
-    Set<MqttBrokerTarget> registeredTargets =
-        brokerPublishers.stream().map(BrokerPublisher::target).collect(Collectors.toSet());
-
-    Set<MqttBrokerTarget> configured;
-    if (mqttProperties.isMultiBrokerEnabled()) {
-      configured = mqttProperties.getMultiBrokerTargets().stream().collect(Collectors.toSet());
-    } else {
-      MqttBrokerTarget brokerType =
-          mqttProperties.getBrokerType() != null ? mqttProperties.getBrokerType()
-              : MqttBrokerTarget.ETX;
-      configured = Set.of(brokerType);
-    }
-
-    EnumSet<MqttBrokerTarget> resolved = configured.stream()
-        .filter(registeredTargets::contains)
-        .collect(Collectors.toCollection(() -> EnumSet.noneOf(MqttBrokerTarget.class)));
-    if (resolved.isEmpty()) {
-      resolved.addAll(registeredTargets);
-    }
-    return Collections.unmodifiableSet(resolved);
+  @ConfigurationProperties("mec-deposit.etx.mqtt-brokers.etx.mqtt")
+  public EtxMqttProperties etxMqttProperties() {
+    return new EtxMqttProperties();
   }
 
-  /** Exposes the ETX-broker MQTT properties as a bean. */
+  /** MB MQTT settings. */
   @Bean
-  public EtxMqttProperties etxMqttProperties(EtxProperties etxProperties) {
-    if (etxProperties.getMqttBrokers() == null || etxProperties.getMqttBrokers().getEtx() == null) {
-      return new EtxMqttProperties();
-    }
-    EtxMqttProperties mqtt = etxProperties.getMqttBrokers().getEtx().getMqtt();
-    return mqtt != null ? mqtt : new EtxMqttProperties();
+  @ConfigurationProperties("mec-deposit.etx.mqtt-brokers.mb.mqtt")
+  public MbMqttProperties mbMqttProperties() {
+    return new MbMqttProperties();
   }
 
-  /** Exposes the NMI-broker MQTT properties as a bean. */
-  @Bean
-  public NmiMqttProperties nmiMqttProperties(EtxProperties etxProperties) {
-    if (etxProperties.getMqttBrokers() == null || etxProperties.getMqttBrokers().getNmi() == null) {
-      return new NmiMqttProperties();
+  /** Publishes to every active provider. */
+  @Bean(destroyMethod = "close")
+  public MultiBrokerPublishService multiBrokerPublishService(ProviderRegistry providerRegistry,
+      MqttProvidersProperties providersProperties,
+      ObjectProvider<EtxMqttPublishService> etxMqttPublishService,
+      EtxMqttProperties etxMqttProperties, MbMqttProperties mbMqttProperties,
+      MeterRegistry meterRegistry) {
+    List<BrokerPublisher> publishers = new ArrayList<>();
+    for (LoadedProvider provider : providerRegistry.getProviders()) {
+      if (provider.isEtx()) {
+        publishers.add(
+            new EtxBrokerPublisher(etxMqttPublishService.getObject(), etxMqttProperties));
+      } else {
+        add(publishers, provider.publishTopics(), settings(provider, providersProperties),
+            meterRegistry);
+      }
     }
-    NmiMqttProperties mqtt = etxProperties.getMqttBrokers().getNmi().getMqtt();
-    return mqtt != null ? mqtt : new NmiMqttProperties();
+    if (mbMqttProperties.isEnabled()) {
+      publishers.removeIf(publisher -> publisher.provider().equals(MB));
+      add(publishers, mbTopics(mbMqttProperties.getPrecision()), settings(mbMqttProperties),
+          meterRegistry);
+    }
+    return new MultiBrokerPublishService(publishers, meterRegistry);
   }
 
-  /** Exposes the AV-broker MQTT properties as a bean. */
-  @Bean
-  public AvMqttProperties avMqttProperties(EtxProperties etxProperties) {
-    if (etxProperties.getMqttBrokers() == null || etxProperties.getMqttBrokers().getAv() == null) {
-      return new AvMqttProperties();
+  private static void add(List<BrokerPublisher> publishers, Map<String, MessageTopic> topics,
+      ProviderMqttClient.Settings settings, MeterRegistry meterRegistry) {
+    try {
+      publishers.add(new ProviderBrokerPublisher(settings.provider(), topics,
+          new ProviderMqttClient(settings, meterRegistry), meterRegistry));
+    } catch (IllegalStateException e) {
+      log.error("MQTT provider '{}' will not be published to", settings.provider(), e);
     }
-    AvMqttProperties mqtt = etxProperties.getMqttBrokers().getAv().getMqtt();
-    return mqtt != null ? mqtt : new AvMqttProperties();
   }
 
-  /** Exposes the MB-broker MQTT properties as a bean. */
-  @Bean
-  public MbMqttProperties mbMqttProperties(EtxProperties etxProperties) {
-    if (etxProperties.getMqttBrokers() == null || etxProperties.getMqttBrokers().getMb() == null) {
-      return new MbMqttProperties();
+  private static ProviderMqttClient.Settings settings(LoadedProvider provider,
+      MqttProvidersProperties properties) {
+    return ProviderMqttClient.Settings.builder().provider(provider.key())
+        .brokerUri(provider.brokerUri())
+        .clientId(properties.getClientIdPrefix() + "-" + provider.key())
+        .username(provider.username()).password(provider.password()).qos(properties.getQos())
+        .publishRate(properties.getPublishRate())
+        .circuitBreakerFailureThreshold(properties.getCircuitBreakerFailureThreshold()).build();
+  }
+
+  private static ProviderMqttClient.Settings settings(MbMqttProperties mb) {
+    // Paho names these schemes tcp and ssl.
+    String uri = mb.getBrokerUri().replaceFirst("^mqtt://", "tcp://")
+        .replaceFirst("^mqtts://", "ssl://");
+    return ProviderMqttClient.Settings.builder().provider(MB).brokerUri(uri)
+        .clientId(mb.getClientId()).username(mb.getUsername()).password(mb.getPassword())
+        .qos(mb.getQos()).publishRate(mb.getMaxMessagesPerSecond())
+        .circuitBreakerFailureThreshold(mb.getCircuitBreakerFailureThreshold()).build();
+  }
+
+  /** MB isn't an API provider; its topics are {@code v1/g32/<geohash>/<message ID>}. */
+  static Map<String, MessageTopic> mbTopics(int precision) {
+    Map<String, MessageTopic> topics = new LinkedHashMap<>();
+    for (EtxMessageType type : EtxMessageType.values()) {
+      String messageId = MessageTypeDetector.getDsrcMsgIdForMessageType(type);
+      if (messageId != null) {
+        topics.put(type.name(), new MessageTopic(type.name(), "v1/g32/@/" + messageId,
+            "UNSIGNED_UPER", "BINARY", new Geohash("@", precision)));
+      }
     }
-    MbMqttProperties mqtt = etxProperties.getMqttBrokers().getMb().getMqtt();
-    return mqtt != null ? mqtt : new MbMqttProperties();
+    return topics;
   }
 }
