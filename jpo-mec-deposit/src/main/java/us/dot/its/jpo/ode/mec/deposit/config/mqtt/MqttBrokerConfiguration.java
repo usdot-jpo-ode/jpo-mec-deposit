@@ -99,7 +99,8 @@ public class MqttBrokerConfiguration {
         .clientId(properties.getClientIdPrefix() + "-" + provider.key())
         .username(provider.username()).password(provider.password()).qos(properties.getQos())
         .publishRate(properties.getPublishRate())
-        .circuitBreakerFailureThreshold(properties.getCircuitBreakerFailureThreshold()).build();
+        .circuitBreakerFailureThreshold(properties.getCircuitBreakerFailureThreshold())
+        .mqttV5(properties.getV5Providers().contains(provider.key())).build();
   }
 
   private static ProviderMqttClient.Settings settings(MbMqttProperties mb) {

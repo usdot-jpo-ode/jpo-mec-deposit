@@ -15,6 +15,8 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "mec-deposit.mqtt")
 public class MqttProvidersProperties {
   private List<String> providers = new ArrayList<>();
+  /** Providers to connect to with MQTT 5; the rest use 3.1.1. */
+  private List<String> v5Providers = new ArrayList<>(List.of("av"));
   private String clientIdPrefix = "jpo-mec-deposit";
   private int qos = 0;
   private int publishRate = 100;

@@ -96,6 +96,7 @@ services:
       # application.yaml. Using KEY=${KEY} map syntax would inject empty string for unset
       # variables, which would prevent Spring from resolving the nested fallback.
       - MQTT_CLIENT_ID_PREFIX
+      - MQTT_V5_PROVIDERS
       - MQTT_QOS
       - MQTT_PUBLISH_RATE
       - MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD
