@@ -104,16 +104,17 @@ class ProviderRegistryTest {
   }
 
   private ProviderRegistry registry(boolean localEnabled, String... keys) {
+    MqttProvidersProperties properties = new MqttProvidersProperties();
+    properties.setProviders(List.of(keys));
+    MbMqttProperties mb = new MbMqttProperties();
+    mb.setEnabled(localEnabled);
+
     PartnerApiProperties api = PartnerApiProperties.builder()
         .baseUri("http://localhost:" + server.getAddress().getPort()).username("u").password("p")
         .build();
     var rest = new RestTemplateConfig().restTemplate();
     var tokens = new PartnerTokenManager(
         new PartnerClient(new EtxProperties(), api, rest, new ObjectMapper()));
-    MqttProvidersProperties properties = new MqttProvidersProperties();
-    properties.setProviders(List.of(keys));
-    MbMqttProperties mb = new MbMqttProperties();
-    mb.setEnabled(localEnabled);
     return new ProviderRegistry(properties, new ProviderClient(api, tokens, rest), mb) {
       @Override
       void pause(Duration delay) {
