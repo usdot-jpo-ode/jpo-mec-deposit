@@ -27,6 +27,7 @@ import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxUtil;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.RegistrationConfiguration;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttClientInfo;
 
@@ -121,7 +122,12 @@ class EtxMqttPublishServiceTest {
     int expectedSuccesses = 100; // Should match maxMessagesPerSecond
 
     for (int i = 0; i < attempts; i++) {
-      service.publishAsn1Bytes(topic, testBytes, false);
+      if (i < expectedSuccesses) {
+        service.publishAsn1Bytes(topic, testBytes, false);
+      } else {
+        assertThrows(MessageNotSentException.class,
+            () -> service.publishAsn1Bytes(topic, testBytes, false));
+      }
     }
 
     // Assert
