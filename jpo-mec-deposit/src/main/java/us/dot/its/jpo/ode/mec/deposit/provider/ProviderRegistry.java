@@ -152,39 +152,24 @@ public class ProviderRegistry {
 
     MessageTopicsResponse topics =
         withRetry(key + " message topics", () -> client.getMessageTopics(key));
+    List<AclRuleResponse> rules = withRetry(key + " ACL rules", () -> client.getAclRules(key));
     Map<String, MessageTopic> publishTopics = new LinkedHashMap<>();
     if (topics.publish() != null) {
-      topics.publish().forEach(topic -> publishTopics.put(topic.messageType(), topic));
+      topics.publish()
+          .forEach(topic -> publishTopics.put(topic.messageType(), withGeohash(topic, rules)));
     }
-    addLocalTopics(key, response.payloadFormat(), topics.subscribe(), publishTopics);
     if (publishTopics.isEmpty()) {
-      throw new IllegalStateException("neither the API nor this service has publish topics for it");
+      throw new IllegalStateException(
+          "the API lists no topics this account may publish to; it may need the DEPOSITOR role");
     }
     return new LoadedProvider(key, brokerUri(mqtt), username, password,
         Collections.unmodifiableMap(publishTopics));
   }
 
-  /**
-   * Adds the locally configured topics for message types the API lists no publish topic for. They
-   * use the format and encoding the provider's subscribers expect, if the API lists those.
-   */
-  private void addLocalTopics(String key, String providerFormat, List<MessageTopic> subscribe,
-      Map<String, MessageTopic> publishTopics) {
-    Map<String, MessageTopic> subscribeTopics = new HashMap<>();
-    if (subscribe != null) {
-      subscribe.forEach(topic -> subscribeTopics.put(topic.messageType(), topic));
-    }
-    properties.getTopics().getOrDefault(key, Map.of()).forEach((name, topic) -> {
-      String type = name.toUpperCase(Locale.ROOT);
-      if (!StringUtils.hasText(topic) || publishTopics.containsKey(type)) {
-        return;
-      }
-      MessageTopic subscribed = subscribeTopics.get(type);
-      publishTopics.put(type, new MessageTopic(type, topic.trim(),
-          subscribed == null ? providerFormat : subscribed.payloadFormat(),
-          subscribed == null ? "BINARY" : subscribed.payloadEncoding()));
-      log.info("Provider '{}' has no {} publish topic in the API; using {}", key, type, topic);
-    });
+  private static MessageTopic withGeohash(MessageTopic topic, List<AclRuleResponse> rules) {
+    return new MessageTopic(topic.messageType(), topic.topic(), topic.payloadFormat(),
+        topic.payloadEncoding(), rules.stream().filter(rule -> rule.allowsPublish(topic.topic()))
+            .map(AclRuleResponse::geohash).filter(Objects::nonNull).findFirst().orElse(null));
   }
 
   static String brokerUri(ProviderResponse.Mqtt mqtt) {

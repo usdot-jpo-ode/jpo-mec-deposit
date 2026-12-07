@@ -32,15 +32,14 @@ import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
 
 /** Runs the registry against a real HTTP server, covering each startup failure case. */
 @ExtendWith(OutputCaptureExtension.class)
 class ProviderRegistryTest {
   private static final String LIST = "/prd/v3/providers";
   private static final String NMI = """
-      {"key":"nmi","enabled":true,"futureField":1,"payloadFormat":"NMI_FORMAT","mqtt":{
-       "connectionSource":"STATIC","host":"nmi.example","protocol":"tcp","port":1883,"tls":false,"authType":"NONE"}}""";
+      {"key":"nmi","enabled":true,"futureField":1,"mqtt":{"connectionSource":"STATIC",
+       "host":"nmi.example","protocol":"tcp","port":1883,"tls":false,"authType":"NONE"}}""";
   private static final String AV = """
       {"key":"av","enabled":true,"credentialsPath":"/prd/v3/providers/av/credentials",
        "mqtt":{"connectionSource":"STATIC","host":"av.example","protocol":"tcp","port":8883,
@@ -51,8 +50,12 @@ class ProviderRegistryTest {
   private static final String TOPICS = """
       {"provider":"x","publish":[{"messageType":"MAP","messageId":18,"topic":"v1/g32/@/18",
        "payloadFormat":"SOMETHING_NEW","payloadEncoding":"BINARY"}],
-       "subscribe":[{"messageType":"SPAT","topic":"x/+","payloadFormat":"UNSIGNED_UPER",
-       "payloadEncoding":"HEX"}]}""";
+       "subscribe":[{"messageType":"BSM","topic":"v1/g32/@/20"}]}""";
+
+  private static final String RULES = """
+      [{"name":"other","geohash":{"symbol":"@","publishPrecision":9},"publish":["v1/g32/@/20|32"]},
+       {"name":"x","subscribeLimit":99,"geohash":{"symbol":"@","levels":7,"publishPrecision":5},
+       "publish":["v1/g32/@/18|19"],"subscribe":["v1/g32/#"]}]""";
 
   private record Reply(int status, String body) {
   }
@@ -60,7 +63,6 @@ class ProviderRegistryTest {
   private final Map<String, Deque<Reply>> replies = new ConcurrentHashMap<>();
   private final List<String> requests = new ArrayList<>();
   private final List<Duration> pauses = new ArrayList<>();
-  private Map<String, Map<String, String>> localTopics = Map.of();
   private HttpServer server;
 
   @BeforeEach
@@ -86,6 +88,8 @@ class ProviderRegistryTest {
     reply(LIST, 200, "[" + NMI + "," + AV + "," + ETX + "]");
     reply(LIST + "/nmi/message-topics", 200, TOPICS);
     reply(LIST + "/av/message-topics", 200, TOPICS);
+    reply(LIST + "/nmi/acl-rules", 200, RULES);
+    reply(LIST + "/av/acl-rules", 200, RULES);
     reply(LIST + "/av/credentials", 200,
         "{\"provider\":\"av\",\"mqtt\":{\"username\":\"u-name\",\"password\":\"s3cr3t-pw\"}}");
   }
@@ -108,7 +112,6 @@ class ProviderRegistryTest {
         new PartnerClient(new EtxProperties(), api, rest, new ObjectMapper()));
     MqttProvidersProperties properties = new MqttProvidersProperties();
     properties.setProviders(List.of(keys));
-    properties.setTopics(localTopics);
     MbMqttProperties mb = new MbMqttProperties();
     mb.setEnabled(localEnabled);
     return new ProviderRegistry(properties, new ProviderClient(api, tokens, rest), mb) {
@@ -139,6 +142,8 @@ class ProviderRegistryTest {
     assertNull(nmi.username());
     assertEquals(List.of("MAP"), List.copyOf(nmi.publishTopics().keySet()));
     assertEquals("SOMETHING_NEW", nmi.publishTopics().get("MAP").payloadFormat());
+    assertEquals(new AclRuleResponse.Geohash("@", 5),
+        nmi.publishTopics().get("MAP").geohash());
     assertTrue(find(registry, "etx").isEtx());
     assertFalse(requests.contains(LIST + "/nmi/credentials"));
     assertFalse(av.toString().contains("s3cr3t-pw"));
@@ -151,20 +156,6 @@ class ProviderRegistryTest {
     ProviderRegistry registry = registry(false, "nmi");
     registry.load();
     assertFalse(registry.contains("av"));
-  }
-
-  @Test
-  void localTopicsFillInWhatTheApiDoesNotList() {
-    localTopics = Map.of("nmi", Map.of("MAP", "local/map", "SPAT", "local/spat", "TIM", "local/tim",
-        "SDSM", " "), "av", Map.of("SDSM", "other"));
-    ProviderRegistry registry = registry(false, "nmi");
-    registry.load();
-
-    assertEquals(
-        Map.of("MAP", new MessageTopic("MAP", "v1/g32/@/18", "SOMETHING_NEW", "BINARY"), "SPAT",
-            new MessageTopic("SPAT", "local/spat", "UNSIGNED_UPER", "HEX"), "TIM",
-            new MessageTopic("TIM", "local/tim", "NMI_FORMAT", "BINARY")),
-        find(registry, "nmi").publishTopics());
   }
 
   @Test
@@ -233,6 +224,26 @@ class ProviderRegistryTest {
 
     reply(LIST + "/nmi/message-topics", 200, "{\"publish\":[]}");
     assertThrows(IllegalStateException.class, registry(false, "nmi", "av")::load);
+  }
+
+  @Test
+  void providerWhoseAclRulesFailIsDropped() {
+    reply(LIST + "/av/acl-rules", 503, "{}");
+    ProviderRegistry registry = registry(false, "nmi", "av");
+    registry.load();
+    assertTrue(registry.contains("nmi"));
+    assertFalse(registry.contains("av"));
+  }
+
+  @Test
+  void aclRuleMatchesTopicsLevelByLevel() {
+    var rule = new AclRuleResponse(null, List.of("v1/g32/@/18|19", "a/+/c", "b/#"));
+    for (String topic : List.of("v1/g32/@/19", "a/x/c", "b/x/y")) {
+      assertTrue(rule.allowsPublish(topic), topic);
+    }
+    for (String topic : List.of("v1/g32/@/1", "v1/g32/@", "v1/g32/@/18/x", "a/x/d")) {
+      assertFalse(rule.allowsPublish(topic), topic);
+    }
   }
 
   @Test

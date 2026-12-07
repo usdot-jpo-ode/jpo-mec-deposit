@@ -36,7 +36,6 @@ import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxBrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.DepositMessage;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
-import us.dot.its.jpo.ode.mec.deposit.utils.PositionConversionUtil;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttTopicBuilder;
 import us.dot.its.jpo.ode.model.OdeMessageFrameData;
 
@@ -149,8 +148,7 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
       for (GeographicalPath region : dataFrame.getRegions()) {
         Position3D anchor = region.getAnchor();
         if (anchor != null) {
-          targets.add(MessageTarget.at(PositionConversionUtil.convertRefPointToLat(anchor),
-              PositionConversionUtil.convertRefPointToLon(anchor), null));
+          targets.add(targetAt(anchor));
         }
       }
     }

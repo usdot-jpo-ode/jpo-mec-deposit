@@ -43,6 +43,11 @@ public class ProviderClient {
     return get("/" + key + "/message-topics", MessageTopicsResponse.class);
   }
 
+  /** Gets a provider's ACL rules that apply to this service's account. */
+  public List<AclRuleResponse> getAclRules(String key) {
+    return List.of(get("/" + key + "/acl-rules", AclRuleResponse[].class));
+  }
+
   /** Gets a provider's MQTT credentials. */
   public ProviderCredentialsResponse getCredentials(String key) {
     return get("/" + key + "/credentials", ProviderCredentialsResponse.class);

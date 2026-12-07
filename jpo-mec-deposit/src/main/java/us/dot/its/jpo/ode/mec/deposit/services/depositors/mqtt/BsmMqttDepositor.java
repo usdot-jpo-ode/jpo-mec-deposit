@@ -97,9 +97,7 @@ public class BsmMqttDepositor extends AbstractMqttDepositor {
           etxProperties.getClientType(), etxProperties.getClientSubType()));
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(messageType, rawMessageBytes, depositedAt.toInstant(ZoneOffset.UTC),
-              latitude, longitude, List.of(MessageTarget.at(latitude, longitude,
-                  senderId(bsm.getCoreData().getId()))),
-              etxTopics),
+              latitude, longitude, List.of(MessageTarget.at(latitude, longitude)), etxTopics),
           provider -> etxProperties.isMqttDepositorEnabled(provider, "bsm"), false);
 
       handleProcessingSuccess(fanout.topics(), odeReceivedAt, depositedAt, asn1Hex,

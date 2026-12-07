@@ -103,9 +103,7 @@ public class PsmMqttDepositor extends AbstractMqttDepositor {
           etxProperties.getClientType(), etxProperties.getClientSubType()));
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(messageType, rawMessageBytes, depositedAt.toInstant(ZoneOffset.UTC),
-              latitude, longitude, List.of(MessageTarget.at(latitude, longitude,
-                  senderId(psm.getId()))),
-              etxTopics),
+              latitude, longitude, List.of(MessageTarget.at(latitude, longitude)), etxTopics),
           provider -> etxProperties.isMqttDepositorEnabled(provider, "psm"), false);
 
       handleProcessingSuccess(fanout.topics(), odeReceivedAt, depositedAt, asn1Hex,

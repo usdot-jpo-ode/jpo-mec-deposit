@@ -7,9 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.lang.Nullable;
-import us.dot.its.jpo.asn.j2735.r2024.Common.IntersectionReferenceID;
 import us.dot.its.jpo.asn.j2735.r2024.Common.Position3D;
-import us.dot.its.jpo.asn.j2735.r2024.Common.TemporaryID;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
@@ -95,16 +93,9 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
     super.handleProcessingSuccess(topics, odeReceivedAt, depositedAt, asn1Hex, mqttBrokerTargets);
   }
 
-  @Nullable
-  protected static String senderId(@Nullable TemporaryID id) {
-    return id == null ? null : id.getValue();
-  }
-
-  protected static MessageTarget intersectionTarget(IntersectionReferenceID id,
-      @Nullable Position3D refPoint) {
-    String senderId = String.valueOf(id.getId().getValue());
-    return refPoint == null ? MessageTarget.of(senderId)
+  protected static MessageTarget targetAt(@Nullable Position3D refPoint) {
+    return refPoint == null ? MessageTarget.UNKNOWN
         : MessageTarget.at(PositionConversionUtil.convertRefPointToLat(refPoint),
-            PositionConversionUtil.convertRefPointToLon(refPoint), senderId);
+            PositionConversionUtil.convertRefPointToLon(refPoint));
   }
 }

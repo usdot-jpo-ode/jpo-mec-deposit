@@ -23,7 +23,6 @@ import us.dot.its.jpo.ode.mec.deposit.provider.ProviderTopicBuilder;
 public class ProviderBrokerPublisher implements BrokerPublisher {
   private final String provider;
   private final Map<String, MessageTopic> publishTopics;
-  private final int geohashPrecision;
   private final ProviderMqttClient client;
   private final MeterRegistry registry;
   private final Set<String> warned = ConcurrentHashMap.newKeySet();
@@ -32,13 +31,11 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
    * Creates the publisher.
    *
    * @param publishTopics publish settings by message type
-   * @param geohashPrecision number of geohash characters in topics
    */
   public ProviderBrokerPublisher(String provider, Map<String, MessageTopic> publishTopics,
-      int geohashPrecision, ProviderMqttClient client, MeterRegistry registry) {
+      ProviderMqttClient client, MeterRegistry registry) {
     this.provider = provider;
     this.publishTopics = publishTopics;
-    this.geohashPrecision = geohashPrecision;
     this.client = client;
     this.registry = registry;
   }
@@ -64,8 +61,8 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
       return Optional.empty();
     }
     Set<String> topics = new LinkedHashSet<>();
-    message.targets().forEach(target -> ProviderTopicBuilder
-        .build(settings, target, geohashPrecision).ifPresent(topics::add));
+    message.targets().forEach(
+        target -> ProviderTopicBuilder.build(settings, target).ifPresent(topics::add));
     if (topics.isEmpty()) {
       report("skipped", message.type(), "no topic could be built from " + settings.topic());
       return Optional.empty();

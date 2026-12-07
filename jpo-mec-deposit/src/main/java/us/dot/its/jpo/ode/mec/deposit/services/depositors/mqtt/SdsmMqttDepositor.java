@@ -101,9 +101,7 @@ public class SdsmMqttDepositor extends AbstractMqttDepositor {
           etxProperties.getClientType(), etxProperties.getClientSubType()));
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(messageType, rawMessageBytes, depositedAt.toInstant(ZoneOffset.UTC),
-              latitude, longitude, List.of(MessageTarget.at(latitude, longitude,
-                  senderId(sdsm.getSourceID()))),
-              etxTopics),
+              latitude, longitude, List.of(MessageTarget.at(latitude, longitude)), etxTopics),
           provider -> etxProperties.isMqttDepositorEnabled(provider, "sdsm"), false);
 
       handleProcessingSuccess(fanout.topics(), odeReceivedAt, depositedAt, asn1Hex,

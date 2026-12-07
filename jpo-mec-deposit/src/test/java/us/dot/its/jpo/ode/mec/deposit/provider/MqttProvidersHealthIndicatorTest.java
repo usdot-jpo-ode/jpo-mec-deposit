@@ -19,7 +19,7 @@ class MqttProvidersHealthIndicatorTest {
   void disconnectedProviderIsShownButDoesNotFailTheHealthCheck() {
     var registry = new SimpleMeterRegistry();
     var publisher = new ProviderBrokerPublisher("av",
-        Map.of("MAP", new MessageTopic("MAP", "t", "UNSIGNED_UPER", "BINARY")), 7,
+        Map.of("MAP", new MessageTopic("MAP", "t", "UNSIGNED_UPER", "BINARY", null)),
         mock(ProviderMqttClient.class), registry);
     Health health = new MqttProvidersHealthIndicator(
         new MultiBrokerPublishService(List.of(publisher), registry), null).health();

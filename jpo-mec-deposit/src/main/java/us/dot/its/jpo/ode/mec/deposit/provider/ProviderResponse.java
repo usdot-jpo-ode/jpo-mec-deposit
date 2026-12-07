@@ -7,8 +7,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * to the API later don't break this service.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record ProviderResponse(String key, Boolean enabled, Mqtt mqtt, String credentialsPath,
-    String payloadFormat) {
+public record ProviderResponse(String key, Boolean enabled, Mqtt mqtt, String credentialsPath) {
 
   /** Connection settings. Host, protocol, port and TLS are only set for STATIC providers. */
   @JsonIgnoreProperties(ignoreUnknown = true)

@@ -30,7 +30,7 @@ class ProviderBrokerPublisherTest {
 
   private ProviderBrokerPublisher publisher(String topic, String format) {
     return new ProviderBrokerPublisher("av",
-        Map.of("MAP", new MessageTopic("MAP", topic, format, "BINARY")), 7, client, registry);
+        Map.of("MAP", new MessageTopic("MAP", topic, format, "BINARY", null)), client, registry);
   }
 
   private static DepositMessage message(EtxMessageType type, MessageTarget... targets) {
@@ -45,15 +45,15 @@ class ProviderBrokerPublisherTest {
 
   @Test
   void publishesOneTopicPerIntersection() {
-    ProviderBrokerPublisher publisher = publisher("MAP/DDOT/{senderId}", "UNSIGNED_UPER");
+    ProviderBrokerPublisher publisher = publisher("MAP/DDOT/@", "UNSIGNED_UPER");
     BrokerPublishPayload payload = publisher.prepare(message(EtxMessageType.MAP,
-        MessageTarget.of("1"), MessageTarget.of("2"), MessageTarget.of("2"))).orElseThrow();
-    assertEquals(Set.of("MAP/DDOT/1", "MAP/DDOT/2"), payload.topics());
+        MessageTarget.in("9x"), MessageTarget.in("dp"), MessageTarget.in("dp"))).orElseThrow();
+    assertEquals(Set.of("MAP/DDOT/9/x", "MAP/DDOT/d/p"), payload.topics());
     assertArrayEquals(UNSIGNED, payload.payload());
 
     publisher.publish(payload, false);
-    verify(client).publish("MAP/DDOT/1", UNSIGNED, false);
-    verify(client).publish("MAP/DDOT/2", UNSIGNED, false);
+    verify(client).publish("MAP/DDOT/9/x", UNSIGNED, false);
+    verify(client).publish("MAP/DDOT/d/p", UNSIGNED, false);
   }
 
   @Test
@@ -69,16 +69,16 @@ class ProviderBrokerPublisherTest {
   @Test
   void unusableTopicOrFormatIsSkipped() {
     assertTrue(publisher("t/{other}", "UNSIGNED_UPER")
-        .prepare(message(EtxMessageType.MAP, MessageTarget.of("1"))).isEmpty());
+        .prepare(message(EtxMessageType.MAP, MessageTarget.UNKNOWN)).isEmpty());
     assertTrue(publisher("t", "NEW_FORMAT")
-        .prepare(message(EtxMessageType.MAP, MessageTarget.of("1"))).isEmpty());
+        .prepare(message(EtxMessageType.MAP, MessageTarget.UNKNOWN)).isEmpty());
     assertEquals(2, count("skipped"));
   }
 
   @Test
   void unsignedMessageForSignedFormatIsPublishedAndCounted() {
     assertTrue(publisher("t", "IEEE1609_2_SIGNED_UPER")
-        .prepare(message(EtxMessageType.MAP, MessageTarget.of("1"))).isPresent());
+        .prepare(message(EtxMessageType.MAP, MessageTarget.UNKNOWN)).isPresent());
     assertEquals(1, count("format.mismatch"));
   }
 }

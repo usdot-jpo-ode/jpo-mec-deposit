@@ -69,17 +69,6 @@ class ProviderSettingsTest {
     assertFalse(etxListed(environment(Map.of())));
   }
 
-  @Test
-  void localTopicsAreReadFromTheEnvironment() throws IOException {
-    var topics = Binder.get(environment(Map.of("NMI_MQTT_TOPIC_MAP", "a/b", "NMI_MQTT_TOPIC_TIM",
-        ""))).bind("mec-deposit.mqtt", MqttProvidersProperties.class).get().getTopics();
-    assertEquals(Map.of("MAP", "a/b", "SPAT", "v1/g32/@/19", "TIM", "", "SDSM", "v1/g32/@/41"),
-        topics.get("nmi"));
-    assertEquals(Map.of("MAP", "MAP/unsigned/J2735/DDOT/{senderId}", "SPAT",
-        "SPAT/unsigned/J2735/DDOT/{senderId}", "TIM", "TIM/unsigned/J2735/@", "SDSM",
-        "SDSM/unsigned/J2735/DDOT/{senderId}"), topics.get("av"));
-  }
-
   private static boolean etxListed(StandardEnvironment environment) {
     ConditionContext context = mock(ConditionContext.class);
     when(context.getEnvironment()).thenReturn(environment);

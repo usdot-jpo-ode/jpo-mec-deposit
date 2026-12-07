@@ -123,7 +123,7 @@ public class SpatMqttDepositor extends AbstractMqttDepositor {
   private List<MessageTarget> targets(SPAT spatMsg) {
     List<MessageTarget> targets = new ArrayList<>();
     for (IntersectionState intersection : spatMsg.getIntersections()) {
-      targets.add(intersectionTarget(intersection.getId(), mapDataCollector
+      targets.add(targetAt(mapDataCollector
           .getIntersectionRefPoint(intersection.getId().getId().toString())));
     }
     return targets;

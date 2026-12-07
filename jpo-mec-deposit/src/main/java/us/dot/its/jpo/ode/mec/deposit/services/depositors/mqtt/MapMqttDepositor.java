@@ -110,7 +110,7 @@ public class MapMqttDepositor extends AbstractMqttDepositor {
     List<MessageTarget> targets = new ArrayList<>();
     if (mapMsg.getIntersections() != null) {
       for (IntersectionGeometry intersection : mapMsg.getIntersections()) {
-        targets.add(intersectionTarget(intersection.getId(), intersection.getRefPoint()));
+        targets.add(targetAt(intersection.getRefPoint()));
       }
     }
     return targets;
