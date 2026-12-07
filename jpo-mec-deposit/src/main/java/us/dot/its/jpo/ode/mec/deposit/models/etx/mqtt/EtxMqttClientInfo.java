@@ -15,8 +15,9 @@ import lombok.NoArgsConstructor;
 @Builder
 public class EtxMqttClientInfo {
   /**
-   * The session ID of the MQTT client.
+   * Verizon ClientInfoMessage session ID. The broker publishes this once per MQTT subscription as a
+   * JSON int64 named {@code sessionID}.
    */
-  @JsonProperty("SessionID")
-  private String sessionId;
+  @JsonProperty("sessionID")
+  private Long sessionId;
 }

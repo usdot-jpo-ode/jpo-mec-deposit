@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.times;
@@ -21,6 +23,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
+import org.springframework.integration.mqtt.core.ClientManager;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
@@ -60,7 +65,7 @@ class EtxMqttPublishServiceTest {
     // Mock the readConfigFile method to return a valid config with session ID
     RegistrationConfiguration mockConfig = new RegistrationConfiguration();
     EtxMqttClientInfo mockSessionInfo = new EtxMqttClientInfo();
-    mockSessionInfo.setSessionId("test-session-0000");
+    mockSessionInfo.setSessionId(0L);
     mockConfig.setEtxSessionID(mockSessionInfo);
     mockedEtxUtil.when(() -> EtxUtil.readConfigFile(any(String.class))).thenReturn(mockConfig);
 
@@ -131,6 +136,22 @@ class EtxMqttPublishServiceTest {
     // Verify rate limit metric was incremented for the excess messages
     assertEquals(attempts - expectedSuccesses,
         meterRegistry.counter("mec-deposit.etx.mqtt.ratelimit.skipped").count());
+  }
+
+  @Test
+  void publishAsn1Bytes_clientNotConnected_throwsBeforeSend() {
+    IMqttAsyncClient client = mock(IMqttAsyncClient.class);
+    when(client.isConnected()).thenReturn(false);
+    @SuppressWarnings("unchecked")
+    ClientManager<IMqttAsyncClient, MqttConnectOptions> manager = mock(ClientManager.class);
+    when(manager.getClient()).thenReturn(client);
+    EtxMqttPublishService disconnected = new EtxMqttPublishService(mqttOutboundChannel,
+        partnerApiProperties, mqttProperties, meterRegistry, manager);
+    disconnected.init();
+
+    assertThrows(IllegalStateException.class,
+        () -> disconnected.publishAsn1Bytes("test/topic", new byte[] {1}, false));
+    verify(mqttOutboundChannel, never()).send(any(Message.class), anyLong());
   }
 
   @Test

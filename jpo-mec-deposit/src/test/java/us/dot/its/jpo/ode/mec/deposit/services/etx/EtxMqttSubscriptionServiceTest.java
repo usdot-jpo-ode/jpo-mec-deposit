@@ -2,6 +2,7 @@ package us.dot.its.jpo.ode.mec.deposit.services.etx;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
@@ -22,8 +23,8 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHeaders;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxUtil;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttClientInfo;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.RegistrationConfiguration;
+import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttSubscriptionService;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +42,9 @@ class EtxMqttSubscriptionServiceTest {
   @Mock
   private ObjectMapper mockMapper;
 
+  @Mock
+  private EtxMqttPublishService mockPublishService;
+
   @InjectMocks
   private EtxMqttSubscriptionService service;
 
@@ -55,11 +59,10 @@ class EtxMqttSubscriptionServiceTest {
   @Test
   void testHandleMessage_ClientInfo_Success() throws JsonProcessingException {
     // Arrange
-    String clientInfoJson = "{\"sessionId\":\"test-session\"}";
+    String clientInfoJson = "{\"sessionID\":0}";
     RegistrationConfiguration mockConfigData = new RegistrationConfiguration();
     mockConfigData.setConfigFilePath("/test/path/config.json");
-    EtxMqttClientInfo mockClientInfo = new EtxMqttClientInfo();
-    mockClientInfo.setSessionId("test-session");
+    service.setEtxMqttPublishService(mockPublishService);
 
     when(mockMessage.getPayload()).thenReturn(clientInfoJson);
     when(mockHeaders.get("mqtt_receivedTopic")).thenReturn("vzimp/1/ClientInfo");
@@ -78,6 +81,7 @@ class EtxMqttSubscriptionServiceTest {
 
       // Verify that writeToFile was called with the correct arguments
       mockedEtxUtil.verify(() -> EtxUtil.writeToFile(eq("/test/path/config.json"), anyString()));
+      verify(mockPublishService).notifySessionId(argThat(info -> Long.valueOf(0L).equals(info.getSessionId())));
     }
   }
 
@@ -115,11 +119,10 @@ class EtxMqttSubscriptionServiceTest {
   @Test
   void testHandleMessage_ClientInfo_ConfigWriteError() throws JsonProcessingException {
     // Arrange
-    String clientInfoJson = "{\"sessionId\":\"test-session\"}";
+    String clientInfoJson = "{\"sessionID\":42}";
     RegistrationConfiguration mockConfigData = new RegistrationConfiguration();
     mockConfigData.setConfigFilePath("/test/path/config.json");
-    EtxMqttClientInfo mockClientInfo = new EtxMqttClientInfo();
-    mockClientInfo.setSessionId("test-session");
+    service.setEtxMqttPublishService(mockPublishService);
 
     when(mockMessage.getPayload()).thenReturn(clientInfoJson);
     when(mockHeaders.get("mqtt_receivedTopic")).thenReturn("vzimp/1/ClientInfo");
@@ -140,7 +143,9 @@ class EtxMqttSubscriptionServiceTest {
       verify(mockHeaders).get("mqtt_receivedTopic");
       verify(mockMessage).getPayload();
 
-      // Verify EtxUtil calls
+      // Session is cached before the config write, including when that write fails
+      verify(mockPublishService)
+          .notifySessionId(argThat(info -> Long.valueOf(42L).equals(info.getSessionId())));
       mockedEtxUtil.verify(() -> EtxUtil.readConfigFile(anyString()));
       mockedEtxUtil.verify(() -> EtxUtil.writeToFile(eq("/test/path/config.json"), anyString()));
     }

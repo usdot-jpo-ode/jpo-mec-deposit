@@ -23,8 +23,9 @@ public class EtxMqttProperties {
   private String[] subscriptions;
   private int registrationRefreshFailureThreshold;
   private boolean useTls = true;
+  private boolean verifySsl = true;
   private boolean useRegistration = true;
-  private boolean requireSessionId = true;
+  private boolean requireSessionId = false;
   private String brokerUri;
   private String clientId;
   private MqttBrokerTarget brokerType = MqttBrokerTarget.ETX;

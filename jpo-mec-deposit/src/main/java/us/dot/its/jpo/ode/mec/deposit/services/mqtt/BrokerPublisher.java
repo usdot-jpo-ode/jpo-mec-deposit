@@ -9,5 +9,10 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
 public interface BrokerPublisher {
   MqttBrokerTarget target();
 
-  void publish(BrokerPublishPayload payload, boolean retain);
+  /**
+   * Publishes the payload.
+   *
+   * @return false when nothing was sent because a required session ID was missing
+   */
+  boolean publish(BrokerPublishPayload payload, boolean retain);
 }

@@ -32,20 +32,26 @@ public class EtxUtil {
    */
   public static SSLSocketFactory createSocketFactory(String caCertPath, String clientCertPath,
                                                      String privateKeyPath) {
-    // Convert to absolute paths
-    String absoluteCaCertPath = Paths.get(caCertPath).toAbsolutePath().toString();
+    return createSocketFactory(caCertPath, clientCertPath, privateKeyPath, true);
+  }
+
+  /**
+   * Creates an SSL socket factory from certificate files.
+   *
+   * @param caCertPath Path to CA certificate. Required only when server certificates are verified.
+   * @param clientCertPath Path to client certificate
+   * @param privateKeyPath Path to private key
+   * @param verifyServerCertificate when false, trust any broker certificate
+   * @return Configured SSL socket factory
+   */
+  public static SSLSocketFactory createSocketFactory(String caCertPath, String clientCertPath,
+      String privateKeyPath, boolean verifyServerCertificate) {
     String absoluteClientCertPath = Paths.get(clientCertPath).toAbsolutePath().toString();
     String absolutePrivateKeyPath = Paths.get(privateKeyPath).toAbsolutePath().toString();
 
-    log.info("CA Cert Path: {}", absoluteCaCertPath);
     log.info("Client Cert Path: {}", absoluteClientCertPath);
     log.info("Private Key Path: {}", absolutePrivateKeyPath);
 
-    // Check if files exist
-    if (!new File(absoluteCaCertPath).exists()) {
-      throw new IllegalArgumentException(
-          "CA Certificate file not found at path: " + absoluteCaCertPath);
-    }
     if (!new File(absoluteClientCertPath).exists()) {
       throw new IllegalArgumentException(
           "Client Certificate file not found at path: " + absoluteClientCertPath);
@@ -57,14 +63,24 @@ public class EtxUtil {
 
     X509ExtendedKeyManager keyManager = PemUtils
         .loadIdentityMaterial(Paths.get(absoluteClientCertPath), Paths.get(absolutePrivateKeyPath));
-    X509ExtendedTrustManager trustManager =
-        PemUtils.loadTrustMaterial(Paths.get(absoluteCaCertPath));
+    SSLFactory.Builder sslFactoryBuilder = SSLFactory.builder().withIdentityMaterial(keyManager);
+    if (verifyServerCertificate) {
+      String absoluteCaCertPath = Paths.get(caCertPath).toAbsolutePath().toString();
+      log.info("CA Cert Path: {}", absoluteCaCertPath);
+      if (!new File(absoluteCaCertPath).exists()) {
+        throw new IllegalArgumentException(
+            "CA Certificate file not found at path: " + absoluteCaCertPath);
+      }
+      X509ExtendedTrustManager trustManager =
+          PemUtils.loadTrustMaterial(Paths.get(absoluteCaCertPath));
+      sslFactoryBuilder.withTrustMaterial(trustManager);
+    } else {
+      log.warn(
+          "SSL verification disabled for the ETX MQTT broker; the server certificate will not be checked");
+      sslFactoryBuilder.withTrustingAllCertificatesWithoutValidation();
+    }
 
-    var sslFactory = SSLFactory.builder().withIdentityMaterial(keyManager)
-        .withTrustMaterial(trustManager).build();
-
-    var sslSocketFactory = sslFactory.getSslSocketFactory();
-    return sslSocketFactory;
+    return sslFactoryBuilder.build().getSslSocketFactory();
   }
 
   /**

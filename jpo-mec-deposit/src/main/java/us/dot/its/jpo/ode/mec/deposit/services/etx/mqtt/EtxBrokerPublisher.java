@@ -24,9 +24,18 @@ public class EtxBrokerPublisher implements BrokerPublisher {
   }
 
   @Override
-  public void publish(BrokerPublishPayload payload, boolean retain) {
+  public boolean publish(BrokerPublishPayload payload, boolean retain) {
+    boolean sent = false;
+    boolean skippedNoSession = false;
     for (String topic : payload.getTopics()) {
-      etxMqttPublishService.publishAsn1Bytes(topic, payload.getPayload(), retain);
+      EtxMqttPublishService.Asn1PublishStatus status =
+          etxMqttPublishService.publishAsn1Bytes(topic, payload.getPayload(), retain);
+      if (status == EtxMqttPublishService.Asn1PublishStatus.SENT) {
+        sent = true;
+      } else if (status == EtxMqttPublishService.Asn1PublishStatus.SKIPPED_NO_SESSION) {
+        skippedNoSession = true;
+      }
     }
+    return sent || !skippedNoSession;
   }
 }

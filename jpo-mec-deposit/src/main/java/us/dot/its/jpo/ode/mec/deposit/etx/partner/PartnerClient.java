@@ -93,12 +93,15 @@ public class PartnerClient {
             ClientRegistrationGetResponse registrationResponse =
                 getRegistration(token, configData.getDeviceID());
 
-            // If registration not found (404) or null, proceed with new registration
-            if (registrationResponse == null) {
+            // A 404, empty body, or missing DeviceID means the cached registration is not active
+            if (!isActiveRegistration(registrationResponse)) {
               log.info(
-                  "Existing registration not found or invalid, proceeding with new registration");
+                  "Cached registration for deviceID {} is not active, proceeding with new registration",
+                  configData.getDeviceID());
               configData = null;
             } else {
+              log.info("Cached registration is active for deviceID {}",
+                  registrationResponse.getDeviceID());
               ClientConnectionResponse connectionResponse =
                   connection(token, registrationResponse.getDeviceID());
               if (connectionResponse == null || connectionResponse.getMqttURL() == null) {
@@ -267,15 +270,23 @@ public class PartnerClient {
   }
 
   /**
-   * Gets an existing registration from the Partner API.
+   * Gets an existing registration from the Partner API. A non-null body with a DeviceID means the
+   * registration is still active.
    *
    * @param token Authentication token
-   * @return The registration response
+   * @param deviceID Device identifier from the cached registration
+   * @return The registration response, or null when it is missing or not active
    */
   public ClientRegistrationGetResponse getRegistration(String token, String deviceID) {
     HttpHeaders headers = new HttpHeaders();
     headers.set("Authorization", "Bearer " + token);
     headers.set("Content-Type", "application/json");
+    headers.set("accept", "application/json");
+    if (StringUtils.hasText(partnerApiProperties.getVendor())) {
+      headers.set("vendorId", partnerApiProperties.getVendor());
+    } else {
+      log.warn("Partner API vendor id is not configured; registration lookup may fail");
+    }
 
     HttpEntity<Void> entity = new HttpEntity<>(headers);
 
@@ -284,7 +295,12 @@ public class PartnerClient {
           partnerApiProperties.getBaseUri() + "/prd/v2/registration?DeviceID=" + deviceID,
           HttpMethod.GET, entity, ClientRegistrationGetResponse.class);
 
-      return response.getBody();
+      ClientRegistrationGetResponse body = response.getBody();
+      if (!isActiveRegistration(body)) {
+        log.info("Registration for deviceID {} is not active", deviceID);
+        return null;
+      }
+      return body;
     } catch (HttpClientErrorException.NotFound e) {
       log.info("Registration not found (404) for deviceID: {}, will create new registration",
           deviceID);
@@ -293,6 +309,16 @@ public class PartnerClient {
       log.error("Unauthorized error: " + e.getStackTrace());
       return null;
     }
+  }
+
+  /**
+   * A registration is active when the partner API returns it with a device ID.
+   *
+   * @param registration Response from GET /prd/v2/registration
+   * @return true when the registration can be reused
+   */
+  private boolean isActiveRegistration(ClientRegistrationGetResponse registration) {
+    return registration != null && StringUtils.hasText(registration.getDeviceID());
   }
 
   /**

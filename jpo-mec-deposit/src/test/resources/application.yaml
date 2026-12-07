@@ -7,6 +7,10 @@ server.port: 8082
 
 # MEC Deposit Metrics
 mec-deposit:
+  mqtt-publish-health:
+    enabled: false
+    window-seconds: 60
+    min-samples: 10
   metrics:
     enabled: true
     kafka-topic: topic.MecDepositMetrics

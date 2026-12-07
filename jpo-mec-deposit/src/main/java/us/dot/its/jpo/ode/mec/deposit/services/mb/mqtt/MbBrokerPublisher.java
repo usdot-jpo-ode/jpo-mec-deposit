@@ -22,9 +22,10 @@ public class MbBrokerPublisher implements BrokerPublisher {
   }
 
   @Override
-  public void publish(BrokerPublishPayload payload, boolean retain) {
+  public boolean publish(BrokerPublishPayload payload, boolean retain) {
     for (String topic : payload.getTopics()) {
       mbMqttPublishService.publishAsn1Bytes(topic, payload.getPayload(), retain);
     }
+    return true;
   }
 }

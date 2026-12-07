@@ -10,6 +10,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
@@ -28,6 +30,8 @@ public class MultiBrokerPublishService {
   private final Map<MqttBrokerTarget, BrokerPublisher> publishers = new EnumMap<>(MqttBrokerTarget.class);
   private final Set<MqttBrokerTarget> activeTargets;
   private final MeterRegistry meterRegistry;
+  @Nullable
+  private final MqttPublishHealthMonitor healthMonitor;
 
   /**
    * Creates a broker fanout service.
@@ -38,11 +42,27 @@ public class MultiBrokerPublishService {
    */
   public MultiBrokerPublishService(List<BrokerPublisher> brokerPublishers,
       Set<MqttBrokerTarget> activeTargets, MeterRegistry meterRegistry) {
+    this(brokerPublishers, activeTargets, meterRegistry, null);
+  }
+
+  /**
+   * Creates a broker fanout service that can stop the process when publish failures dominate.
+   *
+   * @param brokerPublishers all registered broker publisher beans
+   * @param activeTargets the pre-resolved set of targets that should receive publishes
+   * @param meterRegistry metrics registry
+   * @param healthMonitor optional failure-rate exit monitor
+   */
+  @Autowired
+  public MultiBrokerPublishService(List<BrokerPublisher> brokerPublishers,
+      Set<MqttBrokerTarget> activeTargets, MeterRegistry meterRegistry,
+      @Nullable MqttPublishHealthMonitor healthMonitor) {
     for (BrokerPublisher publisher : brokerPublishers) {
       publishers.put(publisher.target(), publisher);
     }
     this.activeTargets = activeTargets;
     this.meterRegistry = meterRegistry;
+    this.healthMonitor = healthMonitor;
   }
 
   /**
@@ -64,12 +84,18 @@ public class MultiBrokerPublishService {
         continue;
       }
       try {
-        publisher.publish(payload, retain);
+        if (!publisher.publish(payload, retain)) {
+          continue;
+        }
         counter("success", target).increment();
+        if (target != MqttBrokerTarget.ETX) {
+          recordHealth(true);
+        }
         successfulBrokers.add(target.name());
         publishedTopics.addAll(payload.getTopics());
       } catch (Exception e) {
         counter("failure", target).increment();
+        recordHealth(false);
         log.error("MQTT publish failed for broker target {} with {} topics: {}", target,
             payload.getTopics().size(), e.getMessage(), e);
         if (activeTargets.size() == 1) {
@@ -101,6 +127,17 @@ public class MultiBrokerPublishService {
         .filter(Objects::nonNull)
         .flatMap(Set::stream)
         .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
+
+  private void recordHealth(boolean success) {
+    if (healthMonitor == null) {
+      return;
+    }
+    if (success) {
+      healthMonitor.recordSuccess();
+    } else {
+      healthMonitor.recordFailure();
+    }
   }
 
   private Counter counter(String outcome, MqttBrokerTarget target) {

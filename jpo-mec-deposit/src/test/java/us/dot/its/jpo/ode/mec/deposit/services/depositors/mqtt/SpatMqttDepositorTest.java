@@ -128,7 +128,7 @@ class SpatMqttDepositorTest {
 
     RegistrationConfiguration mockConfig = new RegistrationConfiguration();
     EtxMqttClientInfo mockSessionInfo = new EtxMqttClientInfo();
-    mockSessionInfo.setSessionId("test-session-0000");
+    mockSessionInfo.setSessionId(1L);
     mockConfig.setEtxSessionID(mockSessionInfo);
     mockedEtxUtil.when(() -> EtxUtil.readConfigFile(any(String.class))).thenReturn(mockConfig);
 

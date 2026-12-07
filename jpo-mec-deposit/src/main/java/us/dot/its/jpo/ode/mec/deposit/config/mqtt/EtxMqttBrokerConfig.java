@@ -3,6 +3,9 @@ package us.dot.its.jpo.ode.mec.deposit.config.mqtt;
 import jakarta.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
@@ -10,7 +13,6 @@ import org.eclipse.paho.client.mqttv3.persist.MqttDefaultFilePersistence;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import java.util.concurrent.Executors;
 import org.springframework.integration.channel.ExecutorChannel;
 import org.springframework.integration.dsl.IntegrationFlow;
 import org.springframework.integration.mqtt.core.ClientManager;
@@ -136,7 +138,10 @@ public class EtxMqttBrokerConfig {
         throw new IllegalStateException("TLS MQTT requires registration certificate configuration");
       }
       options.setSocketFactory(EtxUtil.createSocketFactory(etxConfig.getCaCertPath(),
-          etxConfig.getClientCertPath(), etxConfig.getKeyFilePath()));
+          etxConfig.getClientCertPath(), etxConfig.getKeyFilePath(), mqttProperties.isVerifySsl()));
+      if (!mqttProperties.isVerifySsl()) {
+        options.setHttpsHostnameVerificationEnabled(false);
+      }
     }
     options.setConnectionTimeout(10);
     options.setKeepAliveInterval(30);
@@ -165,7 +170,14 @@ public class EtxMqttBrokerConfig {
    */
   @Bean
   public MessageChannel mqttOutboundChannel() {
-    return new ExecutorChannel(Executors.newCachedThreadPool());
+    int poolSize = Math.max(2, mqttProperties.getMaxInflight());
+    AtomicInteger threadNumber = new AtomicInteger();
+    ThreadFactory threadFactory = runnable -> {
+      Thread thread = new Thread(runnable, "etx-mqtt-outbound-" + threadNumber.incrementAndGet());
+      thread.setDaemon(true);
+      return thread;
+    };
+    return new ExecutorChannel(Executors.newFixedThreadPool(poolSize, threadFactory));
   }
 
   /**

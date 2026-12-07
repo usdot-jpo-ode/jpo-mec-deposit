@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -25,6 +26,7 @@ class MultiBrokerPublishServiceTest {
     BrokerPublisher nmiPublisher = mock(BrokerPublisher.class);
     when(etxPublisher.target()).thenReturn(MqttBrokerTarget.ETX);
     when(nmiPublisher.target()).thenReturn(MqttBrokerTarget.NMI);
+    when(etxPublisher.publish(any(), anyBoolean())).thenReturn(true);
     doThrow(new RuntimeException("NMI down")).when(nmiPublisher).publish(any(), anyBoolean());
 
     MultiBrokerPublishService service = new MultiBrokerPublishService(
@@ -49,6 +51,7 @@ class MultiBrokerPublishServiceTest {
   void singleNmiPublisher_targetsNmi() {
     BrokerPublisher nmiPublisher = mock(BrokerPublisher.class);
     when(nmiPublisher.target()).thenReturn(MqttBrokerTarget.NMI);
+    when(nmiPublisher.publish(any(), anyBoolean())).thenReturn(true);
 
     MultiBrokerPublishService service = new MultiBrokerPublishService(
         List.of(nmiPublisher),
@@ -70,6 +73,7 @@ class MultiBrokerPublishServiceTest {
   void singleAvPublisher_targetsAv() {
     BrokerPublisher avPublisher = mock(BrokerPublisher.class);
     when(avPublisher.target()).thenReturn(MqttBrokerTarget.AV);
+    when(avPublisher.publish(any(), anyBoolean())).thenReturn(true);
 
     MultiBrokerPublishService service = new MultiBrokerPublishService(
         List.of(avPublisher),
@@ -84,5 +88,61 @@ class MultiBrokerPublishServiceTest {
     assertEquals(Set.of("AV"), result.mqttBrokerTargets());
     assertEquals(Set.of("av/topic"), result.publishedTopics());
     verify(avPublisher).publish(any(), anyBoolean());
+  }
+
+  @Test
+  void publish_sessionSkip_doesNotCountSuccess() {
+    BrokerPublisher etxPublisher = mock(BrokerPublisher.class);
+    when(etxPublisher.target()).thenReturn(MqttBrokerTarget.ETX);
+    when(etxPublisher.publish(any(), anyBoolean())).thenReturn(false);
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
+    MultiBrokerPublishService service = new MultiBrokerPublishService(List.of(etxPublisher),
+        Set.of(MqttBrokerTarget.ETX), registry);
+
+    Map<MqttBrokerTarget, BrokerPublishPayload> payloads =
+        Map.of(MqttBrokerTarget.ETX, BrokerPublishPayload.builder().target(MqttBrokerTarget.ETX)
+            .topics(Set.of("etx/topic")).payload(new byte[] {1}).build());
+
+    MqttFanoutPublishResult result = service.publish(payloads, false);
+    assertEquals(Set.of(), result.mqttBrokerTargets());
+    assertEquals(Set.of(), result.publishedTopics());
+    assertEquals(0.0, registry.counter("mec-deposit.mqtt.publish", "broker", "etx", "outcome",
+        "success").count());
+  }
+
+  @Test
+  void etxHandoff_doesNotCountHealthSuccess() {
+    BrokerPublisher etxPublisher = mock(BrokerPublisher.class);
+    when(etxPublisher.target()).thenReturn(MqttBrokerTarget.ETX);
+    when(etxPublisher.publish(any(), anyBoolean())).thenReturn(true);
+    MqttPublishHealthMonitor healthMonitor = mock(MqttPublishHealthMonitor.class);
+    MultiBrokerPublishService service = new MultiBrokerPublishService(List.of(etxPublisher),
+        Set.of(MqttBrokerTarget.ETX), new SimpleMeterRegistry(), healthMonitor);
+
+    service.publish(Map.of(MqttBrokerTarget.ETX, BrokerPublishPayload.builder()
+        .target(MqttBrokerTarget.ETX).topics(Set.of("etx/topic")).payload(new byte[] {1}).build()),
+        false);
+
+    verify(healthMonitor, never()).recordSuccess();
+  }
+
+  @Test
+  void etxDisconnect_countsHealthFailure() {
+    BrokerPublisher etxPublisher = mock(BrokerPublisher.class);
+    when(etxPublisher.target()).thenReturn(MqttBrokerTarget.ETX);
+    doThrow(new IllegalStateException("ETX MQTT client is not connected (32104)"))
+        .when(etxPublisher).publish(any(), anyBoolean());
+    MqttPublishHealthMonitor healthMonitor = mock(MqttPublishHealthMonitor.class);
+    MultiBrokerPublishService service = new MultiBrokerPublishService(List.of(etxPublisher),
+        Set.of(MqttBrokerTarget.ETX), new SimpleMeterRegistry(), healthMonitor);
+
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        () -> service.publish(Map.of(MqttBrokerTarget.ETX, BrokerPublishPayload.builder()
+            .target(MqttBrokerTarget.ETX).topics(Set.of("etx/topic")).payload(new byte[] {1})
+            .build()), false));
+
+    verify(healthMonitor).recordFailure();
+    verify(healthMonitor, never()).recordSuccess();
   }
 }

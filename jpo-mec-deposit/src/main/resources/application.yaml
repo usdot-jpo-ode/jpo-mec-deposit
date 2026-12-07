@@ -7,6 +7,11 @@ server.port: 8082
 
 # MEC Deposit Metrics
 mec-deposit:
+  mqtt-publish-health:
+    # Exit the process when recent MQTT publish failures outnumber successes so Docker can restart
+    enabled: ${MQTT_PUBLISH_HEALTH_EXIT_ENABLED:true}
+    window-seconds: ${MQTT_PUBLISH_HEALTH_WINDOW_SECONDS:60}
+    min-samples: ${MQTT_PUBLISH_HEALTH_MIN_SAMPLES:10}
   metrics:
     enabled: ${METRICS_ENABLED:true}
     kafka-topic: ${METRICS_KAFKA_TOPIC:topic.MecDepositMetrics}
@@ -41,8 +46,9 @@ mec-deposit:
           precision: 7
           message-format: ${ETX_MQTT_MESSAGE_FORMAT:j2735}
           use-tls: ${ETX_MQTT_USE_TLS:true}
+          verify-ssl: ${ETX_MQTT_VERIFY_SSL:true}
           use-registration: ${ETX_MQTT_USE_REGISTRATION:true}
-          require-session-id: ${ETX_MQTT_REQUIRE_SESSION_ID:true}
+          require-session-id: ${ETX_MQTT_REQUIRE_SESSION_ID:false}
           broker-uri: ${ETX_MQTT_BROKER_URI:}
           client-id: ${ETX_MQTT_CLIENT_ID:}
           broker-type: ${ETX_MQTT_BROKER_TYPE:ETX}
