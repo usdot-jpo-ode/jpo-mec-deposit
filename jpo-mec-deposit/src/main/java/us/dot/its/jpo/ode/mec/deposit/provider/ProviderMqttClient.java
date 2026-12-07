@@ -14,6 +14,7 @@ import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.Nullable;
 import us.dot.its.jpo.ode.mec.deposit.provider.MqttConnection.MqttConnectionException;
+import us.dot.its.jpo.ode.mec.deposit.provider.MqttConnection.QueueFullException;
 
 /**
  * Publish-only MQTT client for one provider.
@@ -110,6 +111,9 @@ public class ProviderMqttClient implements AutoCloseable {
     }
     try {
       connection.publish(topic, payload, settings.qos(), retain);
+    } catch (QueueFullException e) {
+      // The connection works, so this doesn't count toward pausing.
+      throw dropped("queue_full");
     } catch (MqttConnectionException e) {
       log.error("{} MQTT publish failed for topic {}: {}", settings.provider(), topic,
           e.getMessage());
@@ -216,7 +220,8 @@ public class ProviderMqttClient implements AutoCloseable {
 
     @Override
     public void refused(@Nullable String topic, String reason) {
-      // The broker may still accept other topics, so this doesn't pause publishing.
+      // The connection works and the broker may accept other topics, so keep publishing.
+      closeCircuit();
       String topicRoot = topic == null ? "" : topic.split("/", 2)[0];
       if (loggedRefusals.add(topicRoot + " " + reason)) {
         log.error("{} MQTT broker refused a message to {}: {} (logged once for {}/...)",

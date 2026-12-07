@@ -22,7 +22,11 @@ interface MqttConnection {
   /** How many messages are still being sent. */
   int pendingCount();
 
-  /** Sends a message without waiting; the outcome goes to the listener. */
+  /**
+   * Sends a message without waiting; the outcome goes to the listener.
+   *
+   * @throws QueueFullException if too many messages are still being sent
+   */
   void publish(String topic, byte[] payload, int qos, boolean retain)
       throws MqttConnectionException;
 
@@ -45,10 +49,17 @@ interface MqttConnection {
   }
 
   /** An operation failed. */
-  final class MqttConnectionException extends Exception {
+  class MqttConnectionException extends Exception {
     MqttConnectionException(Exception cause) {
       // Paho's own message says little if it wraps another exception.
       super(cause.getCause() == null ? cause.getMessage() : cause.getCause().toString(), cause);
+    }
+  }
+
+  /** Too many messages are still being sent. */
+  final class QueueFullException extends MqttConnectionException {
+    QueueFullException(Exception cause) {
+      super(cause);
     }
   }
 }

@@ -65,7 +65,10 @@ final class MqttV3Connection implements MqttConnection {
       throws MqttConnectionException {
     try {
       client.publish(topic, payload, qos, retain, null, deliveryListener);
-    } catch (MqttException | IllegalArgumentException e) {
+    } catch (MqttException e) {
+      throw e.getReasonCode() == MqttException.REASON_CODE_MAX_INFLIGHT ? new QueueFullException(e)
+          : new MqttConnectionException(e);
+    } catch (IllegalArgumentException e) {
       throw new MqttConnectionException(e);
     }
   }

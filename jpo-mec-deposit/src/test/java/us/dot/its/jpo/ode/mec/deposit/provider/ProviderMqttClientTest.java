@@ -90,6 +90,41 @@ class ProviderMqttClientTest {
   }
 
   @Test
+  void refusalsResetTheFailureCount() throws Exception {
+    var settings = ProviderMqttClient.Settings.builder().provider("av").clientId("test-av")
+        .qos(1).publishRate(100).circuitBreakerFailureThreshold(2).mqttV5(true);
+    try (FakeBroker broker = new FakeBroker(5); ProviderMqttClient client = new ProviderMqttClient(
+        settings.brokerUri("tcp://localhost:" + broker.port()).build(), registry)) {
+      await(client::isConnected);
+      for (int i = 1; i <= 3; i++) {
+        // Wildcards aren't allowed when publishing, so this fails without reaching the broker.
+        var e = assertThrows(MessageNotSentException.class,
+            () -> client.publish("a/#", new byte[] {1}, false));
+        assertEquals("error", e.getMessage());
+        client.publish("a/b", new byte[] {1}, false);
+        int refusals = i;
+        await(() -> dropped("refused") == refusals);
+      }
+    }
+  }
+
+  @Test
+  void tooManyUnconfirmedMessagesDoNotPausePublishing() throws Exception {
+    var settings = ProviderMqttClient.Settings.builder().provider("av").clientId("test-av")
+        .qos(1).publishRate(100).circuitBreakerFailureThreshold(1).mqttV5(true);
+    // Allows one unconfirmed message and never confirms it.
+    try (FakeBroker broker = new FakeBroker(5, 1); ProviderMqttClient client =
+        new ProviderMqttClient(settings.brokerUri("tcp://localhost:" + broker.port()).build(),
+            registry)) {
+      await(client::isConnected);
+      client.publish("a/b", new byte[] {1}, false);
+      assertEquals("queue_full", publishFails(client));
+      assertEquals("queue_full", publishFails(client));
+      assertEquals(0, dropped("error"));
+    }
+  }
+
+  @Test
   void dropsMessagesOverTheRateLimit() throws Exception {
     try (FakeBroker broker = new FakeBroker();
         ProviderMqttClient client = client(broker.port(), 1)) {
@@ -134,6 +169,7 @@ class ProviderMqttClientTest {
     private final ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("localhost"));
     private final BlockingQueue<byte[]> packets = new LinkedBlockingQueue<>();
     private final int version;
+    private final int receiveMaximum;
 
     FakeBroker() throws IOException {
       this(4);
@@ -141,7 +177,13 @@ class ProviderMqttClientTest {
 
     /** With version 5, refuses every message as not authorized. */
     FakeBroker(int version) throws IOException {
+      this(version, 0);
+    }
+
+    /** With a receive maximum, limits unconfirmed messages to it and never confirms any. */
+    FakeBroker(int version, int receiveMaximum) throws IOException {
       this.version = version;
+      this.receiveMaximum = receiveMaximum;
       Thread thread = new Thread(this::serve);
       thread.setDaemon(true);
       thread.start();
@@ -170,9 +212,8 @@ class ProviderMqttClientTest {
           System.arraycopy(body, 0, packet, 1, body.length);
           packets.add(packet);
           if (type == 1) {
-            socket.getOutputStream().write(version == 5 ? new byte[] {0x20, 3, 0, 0, 0}
-                : new byte[] {0x20, 2, 0, 0});
-          } else if (type == 3 && version == 5) {
+            socket.getOutputStream().write(connack());
+          } else if (type == 3 && version == 5 && receiveMaximum == 0) {
             int id = 2 + body[1];
             socket.getOutputStream()
                 .write(new byte[] {0x40, 4, body[id], body[id + 1], (byte) 0x87, 0});
@@ -181,6 +222,14 @@ class ProviderMqttClientTest {
       } catch (IOException e) {
         // Client disconnected.
       }
+    }
+
+    private byte[] connack() {
+      if (version != 5) {
+        return new byte[] {0x20, 2, 0, 0};
+      }
+      return receiveMaximum == 0 ? new byte[] {0x20, 3, 0, 0, 0}
+          : new byte[] {0x20, 6, 0, 0, 3, 0x21, 0, (byte) receiveMaximum};
     }
 
     @Override

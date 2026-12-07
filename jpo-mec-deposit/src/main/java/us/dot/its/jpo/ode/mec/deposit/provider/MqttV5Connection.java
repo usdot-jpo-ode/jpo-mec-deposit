@@ -5,6 +5,7 @@ import org.eclipse.paho.mqttv5.client.IMqttToken;
 import org.eclipse.paho.mqttv5.client.MqttActionListener;
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
 import org.eclipse.paho.mqttv5.client.MqttCallback;
+import org.eclipse.paho.mqttv5.client.MqttClientException;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
 import org.eclipse.paho.mqttv5.client.MqttDisconnectResponse;
 import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
@@ -68,7 +69,10 @@ final class MqttV5Connection implements MqttConnection {
       throws MqttConnectionException {
     try {
       client.publish(topic, payload, qos, retain, null, deliveryListener);
-    } catch (MqttException | IllegalArgumentException e) {
+    } catch (MqttException e) {
+      throw e.getReasonCode() == MqttClientException.REASON_CODE_MAX_INFLIGHT
+          ? new QueueFullException(e) : new MqttConnectionException(e);
+    } catch (IllegalArgumentException e) {
       throw new MqttConnectionException(e);
     }
   }
