@@ -10,7 +10,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 
 - **Providers come from the API**: brokers, credentials, topics and payload formats are loaded once at startup. `MQTT_PROVIDERS` lists the ones to publish to, and a new one needs no code change.
 - **AV publishing fixed**: AV now gets its own topics, payload encoding and broker sign-in. Version 2 used NMI's topics and sent no username or password.
-- **NMI publishes only what the API allows**: message types without a publish topic in the API are skipped.
+- **Topics the API doesn't list**: MAP, SPAT, TIM and SDSM use local defaults, which can be changed with `NMI_MQTT_TOPIC_*` and `AV_MQTT_TOPIC_*`. The AV defaults are assumptions; confirm them with AV before listing `av`.
 - **ETX registration and connection** use the v3 endpoints.
 - **API timeouts**: an unresponsive API no longer hangs the service.
 - **Provider status** in `/actuator/health`, which now shows details.
@@ -18,15 +18,14 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 
 ### **Upgrade guide**
 
-1. Deploy the v2x-app-api version that adds geohash settings and `{senderId}` to message topics.
-2. In the API, add the publish ACL rules and message topics (see its `docs/AV_ENABLEMENT_RUNBOOK.md`, section 4.7), store the AV credentials, and enable the providers.
-3. Give the `ETX_PARTNER_API_USERNAME` account the `DEPOSITOR` role.
-4. Update the environment, then deploy 3.0.0:
+1. Use a v2x-app-api deployment that has the v3 provider endpoints, with the providers you list enabled. AV also needs its credentials stored there (see its `docs/AV_ENABLEMENT_RUNBOOK.md`).
+2. Update the environment, then deploy 3.0.0:
 
 | Remove | Replace with |
 | --- | --- |
 | `ETX_ENABLED`, `NMI_MQTT_ENABLED`, `AV_MQTT_ENABLED`, `ETX_MQTT_BROKER_TYPE`, `ETX_MQTT_MULTI_BROKER_ENABLED`, `ETX_MQTT_MULTI_BROKER_TARGETS` | `MQTT_PROVIDERS`, e.g. `etx,nmi,av` |
-| `NMI_MQTT_BROKER_URI`, `AV_MQTT_BROKER_URI`, `NMI_MQTT_PRECISION`, `AV_MQTT_PRECISION` | The provider's settings in the API |
+| `NMI_MQTT_BROKER_URI`, `AV_MQTT_BROKER_URI` | The provider's settings in the API |
+| `NMI_MQTT_PRECISION`, `AV_MQTT_PRECISION` | `MQTT_GEOHASH_PRECISION` |
 | `NMI_MQTT_CLIENT_ID`, `AV_MQTT_CLIENT_ID` | `MQTT_CLIENT_ID_PREFIX` (default `jpo-mec-deposit`, which gives the same IDs as before) |
 | `NMI_MQTT_QOS`, `AV_MQTT_QOS` | `MQTT_QOS` |
 | `NMI_MQTT_PUBLISH_RATE`, `AV_MQTT_PUBLISH_RATE` | `MQTT_PUBLISH_RATE` |

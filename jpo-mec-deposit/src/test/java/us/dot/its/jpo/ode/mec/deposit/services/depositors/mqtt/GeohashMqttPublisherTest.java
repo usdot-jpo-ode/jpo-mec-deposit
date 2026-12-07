@@ -190,7 +190,7 @@ class GeohashMqttPublisherTest {
     byte[] kafkaPayload = buildInputGeoHashRoutedMsg(SAMPLE_BSM_BYTES, SAMPLE_GEOHASH);
     ArgumentCaptor<byte[]> payloadCaptor = ArgumentCaptor.forClass(byte[].class);
 
-    long beforeEpochSec = Instant.now().getEpochSecond();
+    final long beforeEpochSec = Instant.now().getEpochSecond();
     publisher.geohashPublishListener(kafkaPayload);
     long afterEpochSec = Instant.now().getEpochSecond();
 

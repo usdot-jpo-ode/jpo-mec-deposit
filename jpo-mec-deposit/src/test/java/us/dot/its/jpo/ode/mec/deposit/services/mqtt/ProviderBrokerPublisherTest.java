@@ -30,7 +30,7 @@ class ProviderBrokerPublisherTest {
 
   private ProviderBrokerPublisher publisher(String topic, String format) {
     return new ProviderBrokerPublisher("av",
-        Map.of("MAP", new MessageTopic("MAP", topic, format, "BINARY", null)), client, registry);
+        Map.of("MAP", new MessageTopic("MAP", topic, format, "BINARY")), 7, client, registry);
   }
 
   private static DepositMessage message(EtxMessageType type, MessageTarget... targets) {

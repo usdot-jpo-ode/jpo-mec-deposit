@@ -32,14 +32,15 @@ import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
 
 /** Runs the registry against a real HTTP server, covering each startup failure case. */
 @ExtendWith(OutputCaptureExtension.class)
 class ProviderRegistryTest {
   private static final String LIST = "/prd/v3/providers";
   private static final String NMI = """
-      {"key":"nmi","enabled":true,"futureField":1,"mqtt":{"connectionSource":"STATIC",
-       "host":"nmi.example","protocol":"tcp","port":1883,"tls":false,"authType":"NONE"}}""";
+      {"key":"nmi","enabled":true,"futureField":1,"payloadFormat":"NMI_FORMAT","mqtt":{
+       "connectionSource":"STATIC","host":"nmi.example","protocol":"tcp","port":1883,"tls":false,"authType":"NONE"}}""";
   private static final String AV = """
       {"key":"av","enabled":true,"credentialsPath":"/prd/v3/providers/av/credentials",
        "mqtt":{"connectionSource":"STATIC","host":"av.example","protocol":"tcp","port":8883,
@@ -49,9 +50,9 @@ class ProviderRegistryTest {
           + "\"authType\":\"CLIENT_CERT\"}}";
   private static final String TOPICS = """
       {"provider":"x","publish":[{"messageType":"MAP","messageId":18,"topic":"v1/g32/@/18",
-       "payloadFormat":"SOMETHING_NEW","payloadEncoding":"BINARY",
-       "geohash":{"symbol":"@","levels":7,"publishPrecision":7}}],
-       "subscribe":[{"messageType":"BSM","topic":"v1/g32/@/20"}]}""";
+       "payloadFormat":"SOMETHING_NEW","payloadEncoding":"BINARY"}],
+       "subscribe":[{"messageType":"SPAT","topic":"x/+","payloadFormat":"UNSIGNED_UPER",
+       "payloadEncoding":"HEX"}]}""";
 
   private record Reply(int status, String body) {
   }
@@ -59,6 +60,7 @@ class ProviderRegistryTest {
   private final Map<String, Deque<Reply>> replies = new ConcurrentHashMap<>();
   private final List<String> requests = new ArrayList<>();
   private final List<Duration> pauses = new ArrayList<>();
+  private Map<String, Map<String, String>> localTopics = Map.of();
   private HttpServer server;
 
   @BeforeEach
@@ -106,6 +108,7 @@ class ProviderRegistryTest {
         new PartnerClient(new EtxProperties(), api, rest, new ObjectMapper()));
     MqttProvidersProperties properties = new MqttProvidersProperties();
     properties.setProviders(List.of(keys));
+    properties.setTopics(localTopics);
     MbMqttProperties mb = new MbMqttProperties();
     mb.setEnabled(localEnabled);
     return new ProviderRegistry(properties, new ProviderClient(api, tokens, rest), mb) {
@@ -148,6 +151,20 @@ class ProviderRegistryTest {
     ProviderRegistry registry = registry(false, "nmi");
     registry.load();
     assertFalse(registry.contains("av"));
+  }
+
+  @Test
+  void localTopicsFillInWhatTheApiDoesNotList() {
+    localTopics = Map.of("nmi", Map.of("MAP", "local/map", "SPAT", "local/spat", "TIM", "local/tim",
+        "SDSM", " "), "av", Map.of("SDSM", "other"));
+    ProviderRegistry registry = registry(false, "nmi");
+    registry.load();
+
+    assertEquals(
+        Map.of("MAP", new MessageTopic("MAP", "v1/g32/@/18", "SOMETHING_NEW", "BINARY"), "SPAT",
+            new MessageTopic("SPAT", "local/spat", "UNSIGNED_UPER", "HEX"), "TIM",
+            new MessageTopic("TIM", "local/tim", "NMI_FORMAT", "BINARY")),
+        find(registry, "nmi").publishTopics());
   }
 
   @Test

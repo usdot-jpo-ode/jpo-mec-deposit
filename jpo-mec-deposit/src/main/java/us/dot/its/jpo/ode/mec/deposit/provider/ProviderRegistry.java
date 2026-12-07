@@ -156,12 +156,35 @@ public class ProviderRegistry {
     if (topics.publish() != null) {
       topics.publish().forEach(topic -> publishTopics.put(topic.messageType(), topic));
     }
+    addLocalTopics(key, response.payloadFormat(), topics.subscribe(), publishTopics);
     if (publishTopics.isEmpty()) {
-      throw new IllegalStateException(
-          "the API lists no topics this account may publish to; it may need the DEPOSITOR role");
+      throw new IllegalStateException("neither the API nor this service has publish topics for it");
     }
     return new LoadedProvider(key, brokerUri(mqtt), username, password,
         Collections.unmodifiableMap(publishTopics));
+  }
+
+  /**
+   * Adds the locally configured topics for message types the API lists no publish topic for. They
+   * use the format and encoding the provider's subscribers expect, if the API lists those.
+   */
+  private void addLocalTopics(String key, String providerFormat, List<MessageTopic> subscribe,
+      Map<String, MessageTopic> publishTopics) {
+    Map<String, MessageTopic> subscribeTopics = new HashMap<>();
+    if (subscribe != null) {
+      subscribe.forEach(topic -> subscribeTopics.put(topic.messageType(), topic));
+    }
+    properties.getTopics().getOrDefault(key, Map.of()).forEach((name, topic) -> {
+      String type = name.toUpperCase(Locale.ROOT);
+      if (!StringUtils.hasText(topic) || publishTopics.containsKey(type)) {
+        return;
+      }
+      MessageTopic subscribed = subscribeTopics.get(type);
+      publishTopics.put(type, new MessageTopic(type, topic.trim(),
+          subscribed == null ? providerFormat : subscribed.payloadFormat(),
+          subscribed == null ? "BINARY" : subscribed.payloadEncoding()));
+      log.info("Provider '{}' has no {} publish topic in the API; using {}", key, type, topic);
+    });
   }
 
   static String brokerUri(ProviderResponse.Mqtt mqtt) {

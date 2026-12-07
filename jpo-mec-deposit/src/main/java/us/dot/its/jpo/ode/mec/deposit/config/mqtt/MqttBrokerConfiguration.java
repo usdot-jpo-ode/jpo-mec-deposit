@@ -14,7 +14,6 @@ import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.provider.LoadedProvider;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.Geohash;
 import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
 import us.dot.its.jpo.ode.mec.deposit.provider.MqttProvidersProperties;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderMqttClient;
@@ -62,22 +61,22 @@ public class MqttBrokerConfiguration {
         publishers.add(
             new EtxBrokerPublisher(etxMqttPublishService.getObject(), etxMqttProperties));
       } else {
-        add(publishers, provider.publishTopics(), settings(provider, providersProperties),
-            meterRegistry);
+        add(publishers, provider.publishTopics(), providersProperties.getGeohashPrecision(),
+            settings(provider, providersProperties), meterRegistry);
       }
     }
     if (mbMqttProperties.isEnabled()) {
       publishers.removeIf(publisher -> publisher.provider().equals(MB));
-      add(publishers, mbTopics(mbMqttProperties.getPrecision()), settings(mbMqttProperties),
+      add(publishers, mbTopics(), mbMqttProperties.getPrecision(), settings(mbMqttProperties),
           meterRegistry);
     }
     return new MultiBrokerPublishService(publishers, meterRegistry);
   }
 
   private static void add(List<BrokerPublisher> publishers, Map<String, MessageTopic> topics,
-      ProviderMqttClient.Settings settings, MeterRegistry meterRegistry) {
+      int geohashPrecision, ProviderMqttClient.Settings settings, MeterRegistry meterRegistry) {
     try {
-      publishers.add(new ProviderBrokerPublisher(settings.provider(), topics,
+      publishers.add(new ProviderBrokerPublisher(settings.provider(), topics, geohashPrecision,
           new ProviderMqttClient(settings, meterRegistry), meterRegistry));
     } catch (IllegalStateException e) {
       log.error("MQTT provider '{}' will not be published to", settings.provider(), e);
@@ -105,13 +104,13 @@ public class MqttBrokerConfiguration {
   }
 
   /** MB isn't an API provider; its topics are {@code v1/g32/<geohash>/<message ID>}. */
-  static Map<String, MessageTopic> mbTopics(int precision) {
+  static Map<String, MessageTopic> mbTopics() {
     Map<String, MessageTopic> topics = new LinkedHashMap<>();
     for (EtxMessageType type : EtxMessageType.values()) {
       String messageId = MessageTypeDetector.getDsrcMsgIdForMessageType(type);
       if (messageId != null) {
         topics.put(type.name(), new MessageTopic(type.name(), "v1/g32/@/" + messageId,
-            "UNSIGNED_UPER", "BINARY", new Geohash("@", precision)));
+            "UNSIGNED_UPER", "BINARY"));
       }
     }
     return topics;

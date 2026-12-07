@@ -161,13 +161,14 @@ To run the project through the launch configuration and start debugging, the dev
 
 `MQTT_PROVIDERS` lists the providers to publish to, by their key in the v2x-app-api, for example `etx,nmi,av`. Providers that are enabled in the API but not listed are not published to.
 
-Each listed provider's broker, credentials, topics and payload format come from the API, using the `ETX_PARTNER_API_*` account. That account needs the `DEPOSITOR` role; without it the API hides the topics it may publish to. Adding a provider needs no code change here.
+Each listed provider's broker, credentials, topics and payload format come from the API, using the `ETX_PARTNER_API_*` account. Adding a provider needs no code change here.
 
 | Setting | Source |
 | --- | --- |
 | Broker address, TLS, sign-in type | `GET /prd/v3/providers` |
 | Broker username and password | `GET /prd/v3/providers/{key}/credentials` |
 | Topic, payload format and encoding per message type | `GET /prd/v3/providers/{key}/message-topics` |
+| Topics the API doesn't list, geohash precision | `NMI_MQTT_TOPIC_*`, `AV_MQTT_TOPIC_*` and `MQTT_GEOHASH_PRECISION`, all with defaults |
 | ETX certificate and broker address | `/prd/v3/providers/etx/registration` and `/connection` |
 | ETX topics | Built in code |
 | MB broker (not an API provider) | `MB_MQTT_*` environment variables |
@@ -185,7 +186,9 @@ Messages are never signed here. A provider that expects signed messages (NMI) ge
 
 #### Which messages go to which provider
 
-Depositors consume ODE topics (BSM, PSM, SPAT, TIM, MAP, SDSM) and geohash-routed messages. `DEPOSITORS_*` variables, such as `DEPOSITORS_PSM_MQTT_ENABLED`, turn each one on or off for all providers. To override one provider, use `ETX_MQTT_BROKERS_ETX_DEPOSITORS_*`, `NMI_MQTT_BROKERS_NMI_DEPOSITORS_*`, `AV_MQTT_BROKERS_AV_DEPOSITORS_*` or `MB_MQTT_BROKERS_MB_DEPOSITORS_*`. A message type with no publish topic in the API is skipped for that provider.
+Depositors consume ODE topics (BSM, PSM, SPAT, TIM, MAP, SDSM) and geohash-routed messages. `DEPOSITORS_*` variables, such as `DEPOSITORS_PSM_MQTT_ENABLED`, turn each one on or off for all providers. To override one provider, use `ETX_MQTT_BROKERS_ETX_DEPOSITORS_*`, `NMI_MQTT_BROKERS_NMI_DEPOSITORS_*`, `AV_MQTT_BROKERS_AV_DEPOSITORS_*` or `MB_MQTT_BROKERS_MB_DEPOSITORS_*`.
+
+By default the API only lists publish topics for BSM and PSM. For MAP, SPAT, TIM and SDSM this service uses its own topics, such as `NMI_MQTT_TOPIC_MAP`, unless the API lists one. Their payload format and encoding are the ones the API lists for subscribing to that message type, or else the provider's format as raw bytes. A message type with neither topic is skipped. **The default AV topics are assumptions; confirm them with AV.**
 
 In topics, `@` becomes the geohash path and `{senderId}` becomes the intersection ID (MAP, SPAT) or the sender's ID (BSM, PSM, SDSM).
 

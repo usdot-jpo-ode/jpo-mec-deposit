@@ -21,6 +21,20 @@ mec-deposit:
     qos: ${MQTT_QOS:0}
     publish-rate: ${MQTT_PUBLISH_RATE:100}
     circuit-breaker-failure-threshold: ${MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD:10}
+    geohash-precision: ${MQTT_GEOHASH_PRECISION:7}
+    # Publish topics for message types the API lists none for. @ becomes the geohash and {senderId}
+    # the intersection ID (MAP, SPAT) or source ID (SDSM). Set one to nothing to not publish it.
+    topics:
+      nmi:
+        MAP: ${NMI_MQTT_TOPIC_MAP:v1/g32/@/18}
+        SPAT: ${NMI_MQTT_TOPIC_SPAT:v1/g32/@/19}
+        TIM: ${NMI_MQTT_TOPIC_TIM:v1/g32/@/31}
+        SDSM: ${NMI_MQTT_TOPIC_SDSM:v1/g32/@/41}
+      av:
+        MAP: ${AV_MQTT_TOPIC_MAP:MAP/unsigned/J2735/DDOT/{senderId}}
+        SPAT: ${AV_MQTT_TOPIC_SPAT:SPAT/unsigned/J2735/DDOT/{senderId}}
+        TIM: ${AV_MQTT_TOPIC_TIM:TIM/unsigned/J2735/@}
+        SDSM: ${AV_MQTT_TOPIC_SDSM:SDSM/unsigned/J2735/DDOT/{senderId}}
   etx:
     client-type: ${ETX_CLIENT_TYPE}
     client-sub-type: ${ETX_CLIENT_SUB_TYPE}
