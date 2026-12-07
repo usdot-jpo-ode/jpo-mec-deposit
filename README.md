@@ -157,62 +157,54 @@ To run the project through the launch configuration and start debugging, the dev
 
 ## Configuration
 
-### ETX MEC Deposit
+### MQTT providers
 
-The ETX MEC Deposit is a feature that allows the depositor to deposit messages to an ETX MEC. This is done by setting the `ETX_ENABLED` environment variable to `True` and providing the necessary ETX configuration. Please refer to the [sample.env](./sample.env) file for the necessary environment variables.
+`MQTT_PROVIDERS` lists the providers to publish to, by their key in the v2x-app-api, for example `etx,nmi,av`. Providers that are enabled in the API but not listed are not published to.
 
-#### ETX MQTT Deposit
+Each listed provider's broker, credentials, topics and payload format come from the API, using the `ETX_PARTNER_API_*` account. That account needs the `DEPOSITOR` role; without it the API hides the topics it may publish to. Adding a provider needs no code change here.
 
-The ETX MQTT Deposit is a feature that allows the depositor to deposit messages to an ETX MQTT broker. This is done by setting the `ETX_MQTT_ENABLED` environment variable to `True` and providing the necessary ETX MQTT configuration. Please refer to the [sample.env](./sample.env) file for the necessary environment variables.
+| Setting | Source |
+| --- | --- |
+| Broker address, TLS, sign-in type | `GET /prd/v3/providers` |
+| Broker username and password | `GET /prd/v3/providers/{key}/credentials` |
+| Topic, payload format and encoding per message type | `GET /prd/v3/providers/{key}/message-topics` |
+| ETX certificate and broker address | `/prd/v3/providers/etx/registration` and `/connection` |
+| ETX topics | Built in code |
+| MB broker (not an API provider) | `MB_MQTT_*` environment variables |
 
-Regional JSON depositors consume ODE topics such as BSM (`topic.OdeBsmJson`), PSM (`topic.OdePsmJson`), SPAT, TIM, MAP, and SDSM, and can fan out to **ETX**, **NMI**, **AV**, and **MB** when those brokers are enabled. Shared defaults use `DEPOSITORS_*` keys (for example `DEPOSITORS_PSM_MQTT_ENABLED` and `DEPOSITORS_PSM_MQTT_KAFKA_TOPIC`); optional per-broker overrides follow the `ETX_MQTT_BROKERS_ETX_DEPOSITORS_*`, `NMI_MQTT_BROKERS_NMI_DEPOSITORS_*`, `AV_MQTT_BROKERS_AV_DEPOSITORS_*`, and `MB_MQTT_BROKERS_MB_DEPOSITORS_*` patterns. The [docker-compose.yml](./docker-compose.yml) `mec-deposit` service passes these variables through to the container environment.
+Settings are loaded **once, at startup**. Restart the service after changing a provider in the API.
 
-When `ETX_MQTT_MESSAGE_FORMAT` is `j2735_gr`, **ETX** receives a `GeoRoutedMsg` protobuf for regional depositors; **NMI**, **AV**, and **MB** still receive the **raw** ASN.1 bytes from the ODE metadata (same split as the geohash publisher for NMI/AV/MB).
+| At startup | What happens |
+| --- | --- |
+| The API is unreachable or returns a server error | Retries for about a minute, then startup fails |
+| The API rejects the account (401 or 403) | Startup fails immediately |
+| A listed provider is missing, disabled, or its settings can't be loaded | Logs an error and runs without it; startup fails if none are left |
+| ETX registration fails | Startup fails |
 
-For TrafficAuth/NMI MQTT publishing, use non-TLS MQTT and disable ETX registration-based connection:
+Messages are never signed here. A provider that expects signed messages (NMI) gets the bytes as received, with a warning if they don't look signed.
 
-- `ETX_MQTT_BROKER_TYPE="NMI"`
-- `ETX_MQTT_USE_TLS="False"`
-- `ETX_MQTT_USE_REGISTRATION="False"`
-- `ETX_MQTT_REQUIRE_SESSION_ID="False"`
-- `ETX_MQTT_BROKER_URI="mqtt://mqtt.development.v2x.isscms.com:1883"` (test) or production URI
+#### Which messages go to which provider
 
-When using the geohash MQTT depositor with `ETX_MQTT_BROKER_TYPE="NMI"`, topics follow the NMI topic structure: `v1/g32/{g1}/{g2}/{g3}/{g4}/{g5}/{g6}/{g7}/{dsrcMsgID}` and publish the original signed payload bytes (signature preserved) instead of ETX wrapped payload definitions. The same `v1/g32/...` pattern is used when publishing to the AV MQTT broker.
+Depositors consume ODE topics (BSM, PSM, SPAT, TIM, MAP, SDSM) and geohash-routed messages. `DEPOSITORS_*` variables, such as `DEPOSITORS_PSM_MQTT_ENABLED`, turn each one on or off for all providers. To override one provider, use `ETX_MQTT_BROKERS_ETX_DEPOSITORS_*`, `NMI_MQTT_BROKERS_NMI_DEPOSITORS_*`, `AV_MQTT_BROKERS_AV_DEPOSITORS_*` or `MB_MQTT_BROKERS_MB_DEPOSITORS_*`. A message type with no publish topic in the API is skipped for that provider.
 
-To publish to ETX, NMI, AV, and MB in the same application instance, enable multi-broker fanout:
+In topics, `@` becomes the geohash path and `{senderId}` becomes the intersection ID (MAP, SPAT) or the sender's ID (BSM, PSM, SDSM).
 
-- `ETX_MQTT_MULTI_BROKER_ENABLED="True"`
-- `ETX_MQTT_MULTI_BROKER_TARGETS="ETX,NMI,AV,MB"` (or any subset such as `ETX,NMI` or `ETX,MB`)
-- `NMI_MQTT_ENABLED="True"` when including NMI
-- `AV_MQTT_ENABLED="True"` when including AV
-- `MB_MQTT_ENABLED="True"` when including MB
+When `ETX_MQTT_MESSAGE_FORMAT` is `j2735_gr`, ETX receives a `GeoRoutedMsg` protobuf.
 
-### ETX + NMI deployment profile templates
+See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER_GROUP_ID` and `MQTT_CLIENT_ID_PREFIX` for each deployment.
 
-Two deployment profile templates are included:
+#### Monitoring
 
-- ETX-only deployment: [`.env.etx.example`](./.env.etx.example)
-- NMI-only deployment: [`.env.nmi.example`](./.env.nmi.example)
+`/actuator/health` shows whether each provider is connected. It is informational: a disconnected provider doesn't make the service unhealthy.
 
-AV (and dual or triple publish) uses the same `mec-deposit.etx.mqtt-brokers.*` property keys as in [sample.env](./sample.env); there is no separate `.env.av.example` in this repository.
+| Metric | Meaning |
+| --- | --- |
+| `mec-deposit.mqtt.publish{broker,outcome}` | Messages handed to a provider's client |
+| `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `queue_full` or `error` |
+| `mec-deposit.provider.mqtt.skipped{provider,message.type}` | No usable topic or payload format |
+| `mec-deposit.provider.mqtt.format.mismatch{provider,message.type}` | Sent, but signed when it should be unsigned or the reverse |
 
-Use distinct consumer groups per deployment (for example, `jpo-mec-deposit-etx` and `jpo-mec-deposit-nmi`) with `KAFKA_CONSUMER_GROUP_ID`.
-
-### Broker-Scoped Observability
-
-Multi-broker mode records broker-tagged publish counters:
-
-- `mec-deposit.mqtt.publish{broker="etx|nmi|av|mb",outcome="success|failure"}`
-- `mec-deposit.nmi.mqtt.circuit.skipped` (NMI circuit-breaker skips)
-- `mec-deposit.av.mqtt.circuit.skipped` (AV circuit-breaker skips)
-
-Recommended rollout guardrails:
-
-- Canary enable dual mode on a single instance first.
-- Alert if NMI or AV failure counter exceeds ETX success over a 5-minute window.
-- Roll back by setting `ETX_MQTT_MULTI_BROKER_ENABLED="False"` (or disable `NMI_MQTT_ENABLED` / `AV_MQTT_ENABLED` / `MB_MQTT_ENABLED` individually).
-
-#### ETX API Deposit
+### ETX API Deposit
 
 The ETX API Deposit is a feature that allows the depositor to deposit messages to an ETX API. This is done by setting the `ETX_API_ENABLED` environment variable to `True` and providing the necessary ETX API configuration. Please refer to the [sample.env](./sample.env) file for the necessary environment variables.
 
@@ -288,7 +280,7 @@ The GeoHash MQTT Publisher flow handles publishing V2X messages using geohash-ba
 1. **Get Keycloak Token**: The jpo-mec-deposit consumer requests a Keycloak token from the Partner Backend API.
 2. **Request Certificate + MQTT URL**: The consumer requests certificate and MQTT URL from the Partner Backend API.
 3. **Publishing V2X Messages**: V2X messages are published in `geoHashRoutedMsg` protobuf definitions to a Config Kafka publisher.
-4. **MQTT Publish**: The consumer publishes to the configured MQTT broker targets (ETX and/or NMI/AV depending on multi-broker settings).
+4. **MQTT Publish**: The consumer publishes to the configured MQTT broker targets (the providers in `MQTT_PROVIDERS`, and MB if enabled).
 
 The Partner Backend API manages authentication, certificate retrieval, and interacts with PostgreSQL for logging, TIM configuration, and user database operations. PostgreSQL publishes TIM deployment configurations to the Config Kafka publisher, which feeds into the geohash routing system.
 
@@ -342,7 +334,7 @@ For more detailed information about the V2X App API, including setup, configurat
 
 ### Overview
 
-The GeoHash MQTT Publisher (`GeohashMqttPublisher`) consumes `GeoHashRoutedMsg` protobuf messages from Kafka and publishes to MQTT. When **NMI**, **AV**, or **MB** targets are active, it publishes the **inner ASN.1 bytes** to their respective topics (`v1/g32/...` with a DSRC message ID suffix for NMI/AV/MB). When **ETX** is active, it publishes an **ETX-specific wire form**: raw ASN.1 if `j2735`, or a serialized `GeoHashRoutedMsg` (timestamp + geohash + inner bytes) when the ETX MQTT message format is `j2735_gr`—matching the split used by regional JSON depositors (NMI/AV/MB always receive raw bytes from the decoded frame).
+The GeoHash MQTT Publisher (`GeohashMqttPublisher`) consumes `GeoHashRoutedMsg` protobuf messages from Kafka and publishes to MQTT. When **NMI**, **AV**, or **MB** targets are active, it publishes the **inner ASN.1 bytes** to their respective topics (from the API, or `v1/g32/...` for MB). When **ETX** is active, it publishes an **ETX-specific wire form**: raw ASN.1 if `j2735`, or a serialized `GeoHashRoutedMsg` (timestamp + geohash + inner bytes) when the ETX MQTT message format is `j2735_gr`—matching the split used by regional JSON depositors (other providers receive the decoded bytes in the payload encoding set in the API).
 
 ### Architecture
 
@@ -350,7 +342,7 @@ The GeoHash MQTT Publisher operates as a Kafka consumer that:
 
 - **Consumes**: `GeoHashRoutedMsg` protobuf messages from a configured Kafka topic
 - **Extracts**: Original V2X message bytes and geohash from the protobuf
-- **Publishes**: Fan-out to enabled MQTT broker targets with per-broker payloads and topics (ETX vs NMI/AV as described above)
+- **Publishes**: Fan-out to enabled MQTT broker targets with per-broker payloads and topics (as described above)
 
 **Key Components:**
 
@@ -383,8 +375,8 @@ The GeoHash MQTT Publisher operates as a Kafka consumer that:
    - Uses geohash directly to avoid redundant coordinate conversions
 
 6. **Per-broker payload and publish**:
-   - Computes NMI/AV topics under `v1/g32/...` and publishes **raw** message bytes to those brokers when enabled
-   - Computes the ETX topic and publishes the **ETX wire payload** (raw or `GeoHashRoutedMsg` per `j2735` / `j2735_gr`) when ETX is enabled
+   - Publishes to each listed provider using its topic and payload format from the API
+   - Computes the ETX topic and publishes the **ETX wire payload** (raw or `GeoHashRoutedMsg` per `j2735` / `j2735_gr`) when `etx` is listed
 
 7. **Metrics & Logging**:
    - Records processing success/failure metrics
@@ -395,8 +387,8 @@ The GeoHash MQTT Publisher operates as a Kafka consumer that:
 The GeoHash MQTT Publisher is enabled by setting the following environment variables:
 
 ```bash
-# Enable ETX functionality
-ETX_ENABLED="True"
+# Providers to publish to
+MQTT_PROVIDERS="etx"
 
 # Enable GeoHash MQTT Publisher
 DEPOSITORS_GEOHASH_MQTT_ENABLED="True"
@@ -415,7 +407,7 @@ DEPOSITORS_GEOHASH_MQTT_KAFKA_TOPIC="topic.GeoHashRoutedMsg"
 
 **Conditional Activation:**
 
-The publisher bean is created when geohash MQTT is enabled on **at least one** of the ETX, NMI, AV, or MB broker profiles (`mec-deposit.etx.mqtt-brokers.*.depositors.geohash.mqtt.enabled`, bound from `DEPOSITORS_GEOHASH_MQTT_ENABLED` and optional per-broker overrides). Publishing to a given broker still requires that broker’s client to be configured and enabled (for example ETX registration/TLS settings for ETX, or `NMI_MQTT_ENABLED` / `AV_MQTT_ENABLED` / `MB_MQTT_ENABLED` for those targets).
+The publisher runs when geohash MQTT is enabled for at least one provider in `MQTT_PROVIDERS` (or MB): `DEPOSITORS_GEOHASH_MQTT_ENABLED`, plus the optional overrides for one provider.
 
 **Kafka Consumer Group:**
 
