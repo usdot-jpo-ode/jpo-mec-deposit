@@ -19,6 +19,7 @@ import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttClientInfo;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.RegistrationConfiguration;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 
 /**
  * Service for handling MQTT message publishing with rate limiting and retry capabilities.
@@ -111,6 +112,7 @@ public class EtxMqttPublishService {
    * @param topic The MQTT topic to publish to
    * @param asn1Bytes The ASN.1 encoded message bytes
    * @param retain Whether to retain the message on the broker
+   * @throws MessageNotSentException if the message was dropped
    */
   public void publishAsn1Bytes(String topic, byte[] asn1Bytes, boolean retain) {
     // Rate limiting logic - this must be thread safe (before it wasn't)
@@ -118,7 +120,7 @@ public class EtxMqttPublishService {
       availableTokens.incrementAndGet();
       rateLimitSkippedCounter.increment();
       log.debug("Skipping message publish - exceeded rate limit of {} Hz", maxMessagesPerSecond);
-      return;
+      throw new MessageNotSentException("rate_limit");
     }
 
     // Check if we have a Verizon ETX session ID before attempting to publish
@@ -126,7 +128,7 @@ public class EtxMqttPublishService {
       log.warn("No Verizon ETX session ID available, skipping message publish to topic: {}", topic);
       log.info("Waiting for Verizon ETX session ID from vzimp/1/ClientInfo topic...");
       availableTokens.incrementAndGet(); // Return the token since we're not using it
-      return;
+      throw new MessageNotSentException("no_session_id");
     }
 
 

@@ -6,10 +6,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.integration.mqtt.core.ClientManager;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
@@ -54,13 +57,18 @@ public class MqttBrokerConfiguration {
   public MultiBrokerPublishService multiBrokerPublishService(ProviderRegistry providerRegistry,
       MqttProvidersProperties providersProperties,
       ObjectProvider<EtxMqttPublishService> etxMqttPublishService,
+      ObjectProvider<ClientManager<IMqttAsyncClient, MqttConnectOptions>> etxManager,
       EtxMqttProperties etxMqttProperties, MbMqttProperties mbMqttProperties,
       MeterRegistry meterRegistry) {
     List<BrokerPublisher> publishers = new ArrayList<>();
     for (LoadedProvider provider : providerRegistry.getProviders()) {
       if (provider.isEtx()) {
+        ClientManager<IMqttAsyncClient, MqttConnectOptions> manager = etxManager.getObject();
         publishers.add(
-            new EtxBrokerPublisher(etxMqttPublishService.getObject(), etxMqttProperties));
+            new EtxBrokerPublisher(etxMqttPublishService.getObject(), etxMqttProperties, () -> {
+              IMqttAsyncClient client = manager.getClient();
+              return client != null && client.isConnected();
+            }));
       } else {
         add(publishers, provider.publishTopics(), settings(provider, providersProperties),
             meterRegistry);

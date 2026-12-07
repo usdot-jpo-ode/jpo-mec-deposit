@@ -1,8 +1,10 @@
 package us.dot.its.jpo.ode.mec.deposit.services.base;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -13,6 +15,7 @@ import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxDepositorType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
+import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttFanoutPublishResult;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.EtxRegistrationRefreshService;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
@@ -71,26 +74,29 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
   }
 
   /**
-   * Overrides the parent's success handling to also record success with the refresh service.
-   *
-   * @param topics The topics where the message was published
-   * @param odeReceivedAt The timestamp when the message was received
-   * @param depositedAt The timestamp when the message was deposited
-   * @param asn1Hex The ASN.1 hex string
+   * Reports the outcome of publishing a message: a success if it was sent to at least one provider.
+   * Dropped messages don't count toward refreshing the ETX registration, which wouldn't help.
    */
-  @Override
-  protected void handleProcessingSuccess(Set<String> topics, String odeReceivedAt,
-      LocalDateTime depositedAt, String asn1Hex) {
-    handleProcessingSuccess(topics, odeReceivedAt, depositedAt, asn1Hex, null);
-  }
-
-  @Override
-  protected void handleProcessingSuccess(Set<String> topics, String odeReceivedAt,
-      LocalDateTime depositedAt, String asn1Hex, @Nullable Set<String> mqttBrokerTargets) {
-    if (refreshService != null) {
-      refreshService.recordSuccess();
+  protected void handleResult(MqttFanoutPublishResult result, String odeReceivedAt,
+      LocalDateTime depositedAt, String asn1Hex, EtxMessageType type) {
+    if (!result.mqttBrokerTargets().isEmpty()) {
+      if (refreshService != null) {
+        refreshService.recordSuccess();
+      }
+      handleProcessingSuccess(result.topics(), odeReceivedAt, depositedAt, asn1Hex,
+          result.mqttBrokerTargets(), type);
+      return;
     }
-    super.handleProcessingSuccess(topics, odeReceivedAt, depositedAt, asn1Hex, mqttBrokerTargets);
+    if (result.failures().isEmpty()) {
+      // No provider has a topic for it, or none retains the TIM it clears: skipped, not failed.
+      log.debug("{} not sent: no provider publishes it", type);
+      return;
+    }
+    String reasons = result.failures().entrySet().stream()
+        .map(failure -> failure.getKey() + " " + failure.getValue())
+        .collect(Collectors.joining(", "));
+    publishFailure("Not sent: " + reasons,
+        result.topics(), Instant.parse(odeReceivedAt).toEpochMilli(), asn1Hex, type);
   }
 
   protected static MessageTarget targetAt(@Nullable Position3D refPoint) {
