@@ -1,5 +1,6 @@
 package us.dot.its.jpo.ode.mec.deposit.services.depositors.mqtt;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -7,8 +8,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -21,6 +24,7 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -28,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -35,6 +40,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties.MecDepositMetrics;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
@@ -43,6 +49,8 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientSubType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttMessageFormat;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
+import us.dot.its.jpo.ode.mec.deposit.services.etx.EtxRegistrationRefreshService;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttTopicBuilder;
 import us.dot.its.jpo.ode.model.OdeMessageFrameData;
@@ -183,5 +191,23 @@ class BsmMqttDepositorTest {
     double errorCount =
         registry.get("mec-deposit.etx.mqtt.error").tag("message.type", "BSM").counter().count();
     assert (errorCount > 0);
+  }
+
+  @Test
+  void droppedMessageIsReportedAsNotSent() throws JsonProcessingException {
+    OdeMessageFrameData bsmData = objectMapper.readValue(sampleBsmJson, OdeMessageFrameData.class);
+    bsmData.getMetadata().setOdeReceivedAt(Instant.now().toString());
+    doThrow(new MessageNotSentException("rate_limit")).when(mqttService)
+        .publishAsn1Bytes(anyString(), any(byte[].class), eq(false));
+    EtxRegistrationRefreshService refreshService = mock(EtxRegistrationRefreshService.class);
+    ReflectionTestUtils.setField(depositor, "refreshService", refreshService);
+
+    depositor.bsmDepositListener(objectMapper.writeValueAsString(bsmData));
+
+    ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+    verify(kafkaTemplate).send(eq("test-metrics-topic"), sent.capture());
+    assertTrue(sent.getValue().contains("\"success\":false"));
+    assertTrue(sent.getValue().contains("Not sent: ETX rate_limit"));
+    verifyNoInteractions(refreshService);
   }
 }

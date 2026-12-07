@@ -15,6 +15,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 - **API timeouts**: an unresponsive API no longer hangs the service.
 - **Provider status** in `/actuator/health`, which now shows details.
 - **Metrics**: `mec-deposit.{nmi,av,mb}.mqtt.circuit.skipped` are replaced by `mec-deposit.provider.mqtt.dropped{provider,reason="circuit_open"}`.
+- **Deposit metrics** report success, and list a provider, only if the message was sent. Messages that were rate limited or had no connection used to count as sent.
 
 ### **Upgrade guide**
 

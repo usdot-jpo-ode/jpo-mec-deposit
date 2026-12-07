@@ -15,12 +15,14 @@ import static org.mockito.Mockito.when;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttFanoutPublishResult;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 
 class MultiBrokerPublishServiceTest {
   private static final DepositMessage MESSAGE = new DepositMessage(EtxMessageType.MAP,
@@ -33,6 +35,7 @@ class MultiBrokerPublishServiceTest {
     when(publisher.provider()).thenReturn(provider);
     when(publisher.prepare(any())).thenReturn(
         Optional.of(new BrokerPublishPayload(Set.of(provider + "/topic"), new byte[] {1})));
+    when(publisher.publish(any(), anyBoolean())).thenReturn(Set.of(provider + "/topic"));
     return publisher;
   }
 
@@ -66,6 +69,29 @@ class MultiBrokerPublishServiceTest {
         () -> service(etx).publish(MESSAGE, p -> true, false));
     assertEquals("down", e.getMessage());
     assertEquals(Set.of("etx/topic"), e.getTopics());
+  }
+
+  @Test
+  void droppedMessageIsNotReportedAsSent() {
+    BrokerPublisher av = publisher("av");
+    doThrow(new MessageNotSentException("rate_limit")).when(av).publish(any(), anyBoolean());
+
+    MqttFanoutPublishResult result = service(av).publish(MESSAGE, p -> true, false);
+
+    assertTrue(result.mqttBrokerTargets().isEmpty());
+    assertEquals(Map.of("AV", "rate_limit"), result.failures());
+    assertEquals(1, registry.get("mec-deposit.mqtt.publish").tag("broker", "av")
+        .tag("outcome", "failure").counter().count());
+  }
+
+  @Test
+  void onlySentTopicsAreReported() {
+    Set<String> sent = BrokerPublisher.publishEach(Set.of("a", "b"), topic -> {
+      if (topic.equals("b")) {
+        throw new MessageNotSentException("rate_limit");
+      }
+    });
+    assertEquals(Set.of("a"), sent);
   }
 
   @Test
