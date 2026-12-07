@@ -6,7 +6,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.lang.Nullable;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTarget;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
 
 /**
  * A message to publish, before any provider's topics and payload format are applied.

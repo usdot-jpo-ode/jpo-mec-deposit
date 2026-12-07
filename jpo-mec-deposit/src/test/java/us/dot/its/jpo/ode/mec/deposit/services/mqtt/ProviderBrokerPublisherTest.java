@@ -17,8 +17,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTarget;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderMqttClient;
 
 @ExtendWith(OutputCaptureExtension.class)

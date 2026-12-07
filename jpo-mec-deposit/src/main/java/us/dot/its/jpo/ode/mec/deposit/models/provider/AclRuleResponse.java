@@ -1,4 +1,4 @@
-package us.dot.its.jpo.ode.mec.deposit.provider;
+package us.dot.its.jpo.ode.mec.deposit.models.provider;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
@@ -18,7 +18,7 @@ public record AclRuleResponse(Geohash geohash, List<String> publish) {
   }
 
   /** Whether the rule allows publishing to the message topic. */
-  boolean allowsPublish(String topic) {
+  public boolean allowsPublish(String topic) {
     return topic != null && publish != null
         && publish.stream().anyMatch(pattern -> covers(pattern, topic));
   }

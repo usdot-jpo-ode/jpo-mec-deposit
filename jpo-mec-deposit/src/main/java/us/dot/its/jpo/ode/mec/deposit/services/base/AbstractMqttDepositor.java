@@ -13,7 +13,7 @@ import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxDepositorType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTarget;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.EtxRegistrationRefreshService;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MqttFanoutException;

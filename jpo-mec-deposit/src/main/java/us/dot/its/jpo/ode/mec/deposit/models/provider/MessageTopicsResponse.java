@@ -1,8 +1,8 @@
-package us.dot.its.jpo.ode.mec.deposit.provider;
+package us.dot.its.jpo.ode.mec.deposit.models.provider;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
-import us.dot.its.jpo.ode.mec.deposit.provider.AclRuleResponse.Geohash;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse.Geohash;
 
 /**
  * Response of {@code GET /prd/v3/providers/{key}/message-topics}. Only the publish topics are read.

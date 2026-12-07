@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.core.type.AnnotatedTypeMetadata;
-import us.dot.its.jpo.ode.mec.deposit.provider.LoadedProvider;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.LoadedProvider;
 
 /**
  * Matches when MQTT_PROVIDERS lists {@code etx}.

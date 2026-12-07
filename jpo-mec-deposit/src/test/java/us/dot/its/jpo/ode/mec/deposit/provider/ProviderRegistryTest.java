@@ -32,6 +32,9 @@ import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.LoadedProvider;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.ProviderCredentialsResponse;
 
 /** Runs the registry against a real HTTP server, covering each startup failure case. */
 @ExtendWith(OutputCaptureExtension.class)

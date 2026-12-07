@@ -10,6 +10,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.ProviderCredentialsResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.ProviderResponse;
 
 /**
  * Reads MQTT provider settings from the v3 API. Failures are thrown as

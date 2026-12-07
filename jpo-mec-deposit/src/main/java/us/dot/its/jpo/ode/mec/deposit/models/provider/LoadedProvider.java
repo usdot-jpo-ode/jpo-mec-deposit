@@ -1,8 +1,8 @@
-package us.dot.its.jpo.ode.mec.deposit.provider;
+package us.dot.its.jpo.ode.mec.deposit.models.provider;
 
 import java.util.Map;
 import org.springframework.lang.Nullable;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
 
 /**
  * A provider's settings as loaded at startup.

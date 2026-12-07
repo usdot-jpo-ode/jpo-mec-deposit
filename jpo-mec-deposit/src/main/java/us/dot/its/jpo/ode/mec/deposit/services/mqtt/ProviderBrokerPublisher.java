@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderMqttClient;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderPayloadEncoder;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderTopicBuilder;

@@ -3,7 +3,7 @@ package us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt;
 import java.util.Optional;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
-import us.dot.its.jpo.ode.mec.deposit.provider.LoadedProvider;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.LoadedProvider;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.BrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.DepositMessage;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttProtobufBuilder;

@@ -4,8 +4,9 @@ import ch.hsr.geohash.GeoHash;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.util.StringUtils;
-import us.dot.its.jpo.ode.mec.deposit.provider.AclRuleResponse.Geohash;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse.Geohash;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
 
 /**
  * Builds publish topics from the API's topic templates.

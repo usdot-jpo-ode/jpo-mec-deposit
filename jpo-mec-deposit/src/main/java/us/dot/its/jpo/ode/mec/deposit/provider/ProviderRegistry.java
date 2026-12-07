@@ -24,7 +24,12 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
-import us.dot.its.jpo.ode.mec.deposit.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.LoadedProvider;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.ProviderCredentialsResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.ProviderResponse;
 
 /**
  * The providers this deployment publishes to. Loaded from the API once, while the application

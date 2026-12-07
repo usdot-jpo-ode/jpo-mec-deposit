@@ -1,4 +1,4 @@
-package us.dot.its.jpo.ode.mec.deposit.provider;
+package us.dot.its.jpo.ode.mec.deposit.models.provider;
 
 import org.springframework.lang.Nullable;
 
