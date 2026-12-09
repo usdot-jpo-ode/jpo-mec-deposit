@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -35,7 +34,7 @@ class MultiBrokerPublishServiceTest {
     when(publisher.provider()).thenReturn(provider);
     when(publisher.prepare(any())).thenReturn(
         Optional.of(new BrokerPublishPayload(Set.of(provider + "/topic"), new byte[] {1})));
-    when(publisher.publish(any(), anyBoolean())).thenReturn(Set.of(provider + "/topic"));
+    when(publisher.publish(any())).thenReturn(Set.of(provider + "/topic"));
     return publisher;
   }
 
@@ -48,10 +47,10 @@ class MultiBrokerPublishServiceTest {
     BrokerPublisher etx = publisher("etx");
     BrokerPublisher nmi = publisher("nmi");
     BrokerPublisher av = publisher("av");
-    doThrow(new RuntimeException("down")).when(etx).publish(any(), anyBoolean());
+    doThrow(new RuntimeException("down")).when(etx).publish(any());
     when(nmi.prepare(any())).thenThrow(new RuntimeException("bad"));
 
-    MqttFanoutPublishResult result = service(etx, nmi, av).publish(MESSAGE, p -> true, false);
+    MqttFanoutPublishResult result = service(etx, nmi, av).publish(MESSAGE, p -> true);
 
     assertEquals(Set.of("AV"), result.mqttBrokerTargets());
     assertEquals(Set.of("av/topic"), result.topics());
@@ -64,9 +63,9 @@ class MultiBrokerPublishServiceTest {
   @Test
   void onlyProviderFailureIsThrownWithItsTopics() {
     BrokerPublisher etx = publisher("etx");
-    doThrow(new RuntimeException("down")).when(etx).publish(any(), anyBoolean());
+    doThrow(new RuntimeException("down")).when(etx).publish(any());
     var e = assertThrows(MqttFanoutException.class,
-        () -> service(etx).publish(MESSAGE, p -> true, false));
+        () -> service(etx).publish(MESSAGE, p -> true));
     assertEquals("down", e.getMessage());
     assertEquals(Set.of("etx/topic"), e.getTopics());
   }
@@ -74,9 +73,9 @@ class MultiBrokerPublishServiceTest {
   @Test
   void droppedMessageIsNotReportedAsSent() {
     BrokerPublisher av = publisher("av");
-    doThrow(new MessageNotSentException("rate_limit")).when(av).publish(any(), anyBoolean());
+    doThrow(new MessageNotSentException("rate_limit")).when(av).publish(any());
 
-    MqttFanoutPublishResult result = service(av).publish(MESSAGE, p -> true, false);
+    MqttFanoutPublishResult result = service(av).publish(MESSAGE, p -> true);
 
     assertTrue(result.mqttBrokerTargets().isEmpty());
     assertEquals(Map.of("AV", "rate_limit"), result.failures());
@@ -99,9 +98,9 @@ class MultiBrokerPublishServiceTest {
     BrokerPublisher nmi = publisher("nmi");
     BrokerPublisher av = publisher("av");
     MultiBrokerPublishService service = service(nmi, av);
-    service.publish(MESSAGE, "nmi"::equals, false);
-    verify(nmi).publish(any(), anyBoolean());
-    verify(av, never()).publish(any(), anyBoolean());
+    service.publish(MESSAGE, "nmi"::equals);
+    verify(nmi).publish(any());
+    verify(av, never()).publish(any());
     assertTrue(service.anyProvider("nmi"::equals));
     assertFalse(service.anyProvider("etx"::equals));
   }
@@ -110,9 +109,9 @@ class MultiBrokerPublishServiceTest {
   void providerThatDoesNotTakeTheMessageIsSkipped() {
     BrokerPublisher av = publisher("av");
     when(av.prepare(any())).thenReturn(Optional.empty());
-    MqttFanoutPublishResult result = service(av).publish(MESSAGE, p -> true, false);
+    MqttFanoutPublishResult result = service(av).publish(MESSAGE, p -> true);
     assertTrue(result.mqttBrokerTargets().isEmpty());
-    verify(av, never()).publish(any(), anyBoolean());
+    verify(av, never()).publish(any());
   }
 
   @Test

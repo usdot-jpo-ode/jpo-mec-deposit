@@ -110,7 +110,7 @@ public class SpatMqttDepositor extends AbstractMqttDepositor {
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(messageType, rawMessageBytes, depositedAt.toInstant(ZoneOffset.UTC),
               null, null, targets, etxTopics),
-          wanted, false);
+          wanted);
 
       handleResult(fanout, odeReceivedAt, depositedAt, asn1Hex, messageType);
     } catch (Exception e) {

@@ -195,6 +195,24 @@ When `ETX_MQTT_MESSAGE_FORMAT` is `j2735_gr`, ETX receives a `GeoRoutedMsg` prot
 
 See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER_GROUP_ID` and `MQTT_CLIENT_ID_PREFIX` for each deployment.
 
+#### Retained TIMs
+
+A TIM is retained, so that subscribers that connect later still get it, only if all of these hold:
+
+1. The provider uses MQTT 5 (its `version` in the API is `V5`; `MQTT_V5_PROVIDERS` if the API serves none). Retained messages need its message expiry.
+2. The provider's TIM publish topic in the API has `retain: true`.
+3. The message asks for it: every TIM from `topic.OdeTimJson`, and geohash messages whose `retain` field is set.
+
+A retained TIM expires when its last data frame ends (`startYear`, `startTime` and `durationTime`), at most after the topic's `messageExpirySeconds`, or one day if that's unset.
+
+A TIM that ends the TIM instead is published without retain, then an empty retained message clears its topics:
+- every data frame has a `durationTime` of 0;
+- or every data frame has already ended.
+
+A geohash message with `retain` and no message bytes clears its geohash's topic.
+
+AV's TIM topics end in the geohash, so each geohash cell holds one retained TIM: the latest. ETX never gets retained messages.
+
 #### Monitoring
 
 `/actuator/health` shows whether each provider is connected. It is informational: a disconnected provider doesn't make the service unhealthy.
@@ -205,8 +223,10 @@ See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER
 | `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `queue_full`, `error` or `refused` (by an MQTT 5 broker) |
 | `mec-deposit.provider.mqtt.skipped{provider,message.type}` | No usable topic or payload format |
 | `mec-deposit.provider.mqtt.format.mismatch{provider,message.type}` | Sent, but signed when it should be unsigned or the reverse |
+| `mec-deposit.provider.mqtt.retained{provider}` | Messages sent retained |
+| `mec-deposit.provider.mqtt.cleared{provider,reason}` | Retained messages cleared: `cancelled`, `expired` or `requested` (by the kafka-producer) |
 
-Messages on `METRICS_KAFKA_TOPIC` have `success: true` if the message was sent to at least one provider, and `mqttBrokerTargets` lists which. Otherwise `errorMessage` gives the reason. A message the broker refuses, for example because the account may not publish to the topic, still counts as sent. MQTT 5 brokers (`MQTT_V5_PROVIDERS`, default `av`) report refusals if `MQTT_QOS` is 1 or 2: the first for each top topic level is logged, and all are counted as `refused`.
+Messages on `METRICS_KAFKA_TOPIC` have `success: true` if the message was sent to at least one provider, and `mqttBrokerTargets` lists which. Otherwise `errorMessage` gives the reason. A message the broker refuses, for example because the account may not publish to the topic, still counts as sent. MQTT 5 brokers report refusals if the topic's QoS is 1 or 2: the first for each top topic level is logged, and all are counted as `refused`.
 
 ### ETX API Deposit
 

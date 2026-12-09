@@ -29,6 +29,7 @@ import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxBrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.DepositMessage;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.Retention;
 import us.dot.its.jpo.ode.mec.deposit.utils.MessageTypeDetector;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttTopicBuilder;
 
@@ -71,7 +72,9 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
   }
 
   /**
-   * Listens for GeoHashRoutedMsg protobuf messages from Kafka and fans out to MQTT brokers.
+   * Listens for GeoHashRoutedMsg protobuf messages from Kafka and fans out to MQTT brokers. A
+   * message with {@code retain} set is retained where the provider allows it; one with
+   * {@code retain} set and no bytes clears the geohash's retained TIM.
    *
    * @param geoHashRoutedMsgBytes The GeoHashRoutedMsg protobuf message bytes from Kafka
    */
@@ -88,6 +91,12 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
 
       byte[] originalMessageBytes = geoHashRoutedMsg.getMsgBytes().toByteArray();
       String geohash = geoHashRoutedMsg.getGeohash();
+      if (originalMessageBytes.length == 0) {
+        if (geoHashRoutedMsg.getRetain()) {
+          clearRetained(geohash);
+        }
+        return;
+      }
 
       asn1Hex = Hex.toHexString(originalMessageBytes);
 
@@ -108,8 +117,8 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
       Instant depositedInstant = depositedAt.toInstant(ZoneOffset.UTC);
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(type, originalMessageBytes, depositedInstant, latitude, longitude,
-              List.of(MessageTarget.in(geohash)), etxTopics),
-          provider -> etxProperties.isMqttDepositorEnabled(provider, "geohash"), false);
+              List.of(MessageTarget.in(geohash)), etxTopics, retention(geoHashRoutedMsg)),
+          provider -> etxProperties.isMqttDepositorEnabled(provider, "geohash"));
       log.debug("Published {} for geohash {} to {}", type, geohash, fanout.topics());
 
       handleResult(fanout, depositedInstant.toString(), depositedAt, asn1Hex, type);
@@ -117,5 +126,26 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
       handleProcessingError(e, null, depositedAt.toInstant(ZoneOffset.UTC).toEpochMilli(),
           asn1Hex);
     }
+  }
+
+  /** Retained if the message asks to be, for its {@code expirySeconds} if set. */
+  static Retention retention(GeoHashRoutedMsg msg) {
+    if (!msg.getRetain()) {
+      return Retention.NONE;
+    }
+    long expirySeconds = Integer.toUnsignedLong(msg.getExpirySeconds());
+    return Retention.retain(expirySeconds == 0 ? null : expirySeconds);
+  }
+
+  /**
+   * Clears the retained TIM in a geohash, on the providers that retain them. Without the message
+   * its type is unknown; the kafka-producer only asks for TIMs to be retained.
+   */
+  private void clearRetained(String geohash) {
+    MqttFanoutPublishResult result = multiBrokerPublishService.publish(
+        new DepositMessage(EtxMessageType.TIM, new byte[0], Instant.now(), null, null,
+            List.of(MessageTarget.in(geohash)), Set::of, Retention.clear("requested")),
+        provider -> etxProperties.isMqttDepositorEnabled(provider, "geohash"));
+    log.debug("Cleared retained TIM for geohash {} on {}", geohash, result.topics());
   }
 }

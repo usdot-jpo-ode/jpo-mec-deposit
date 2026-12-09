@@ -12,4 +12,9 @@ message GeoHashRoutedMsg {
   bytes msgBytes = 1;
   google.protobuf.Timestamp time = 2;
   string geohash = 3;
+  // Retain the message where the provider allows it. With empty msgBytes, clear the geohash's
+  // retained message instead.
+  bool retain = 4;
+  // How long a retained message stays relevant, in seconds; 0 if unknown.
+  uint32 expirySeconds = 5;
 }

@@ -9,6 +9,7 @@ import us.dot.its.jpo.ode.mec.deposit.models.provider.LoadedProvider;
 import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.BrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.DepositMessage;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.Retention;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttProtobufBuilder;
 
 /**
@@ -46,18 +47,23 @@ public class EtxBrokerPublisher implements BrokerPublisher {
 
   @Override
   public Optional<BrokerPublishPayload> prepare(DepositMessage message) {
+    if (message.retention().mode() == Retention.Mode.CLEAR) {
+      // Nothing is retained on ETX.
+      return Optional.empty();
+    }
     byte[] payload = EtxMqttProtobufBuilder.toEtxMqttWirePayload(message.message(),
         mqttProperties.getMessageFormat(), message.depositedAt(), message.latitude(),
         message.longitude());
     return Optional.of(new BrokerPublishPayload(message.etxTopics().get(), payload));
   }
 
+  /** Always publishes without retain: ETX isn't sent retained messages. */
   @Override
-  public Set<String> publish(BrokerPublishPayload payload, boolean retain) {
+  public Set<String> publish(BrokerPublishPayload payload) {
     if (!connected.getAsBoolean()) {
       throw new MessageNotSentException("disconnected");
     }
     return BrokerPublisher.publishEach(payload.topics(),
-        topic -> etxMqttPublishService.publishAsn1Bytes(topic, payload.payload(), retain));
+        topic -> etxMqttPublishService.publishAsn1Bytes(topic, payload.payload(), false));
   }
 }

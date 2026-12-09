@@ -9,9 +9,19 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ProviderResponse(String key, Boolean enabled, Mqtt mqtt, String credentialsPath) {
 
-  /** Connection settings. Host, protocol, port and TLS are only set for STATIC providers. */
+  /**
+   * Connection settings. Host, protocol, port and TLS are only set for STATIC providers.
+   *
+   * @param version {@code V3_1_1} or {@code V5}; null if the API doesn't serve it
+   */
   @JsonIgnoreProperties(ignoreUnknown = true)
   public record Mqtt(String connectionSource, String host, String protocol, Integer port,
-      Boolean tls, String authType) {
+      Boolean tls, String authType, String version) {
+
+    /** Settings without an MQTT version, as from an API that doesn't serve one. */
+    public Mqtt(String connectionSource, String host, String protocol, Integer port, Boolean tls,
+        String authType) {
+      this(connectionSource, host, protocol, port, tls, authType, null);
+    }
   }
 }

@@ -9,6 +9,7 @@ import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
+import org.springframework.lang.Nullable;
 import org.springframework.util.StringUtils;
 
 /** MQTT 3.1.1 connection. */
@@ -61,8 +62,8 @@ final class MqttV3Connection implements MqttConnection {
   }
 
   @Override
-  public void publish(String topic, byte[] payload, int qos, boolean retain)
-      throws MqttConnectionException {
+  public void publish(String topic, byte[] payload, int qos, boolean retain,
+      @Nullable Long expirySeconds) throws MqttConnectionException {
     try {
       client.publish(topic, payload, qos, retain, null, deliveryListener);
     } catch (MqttException e) {

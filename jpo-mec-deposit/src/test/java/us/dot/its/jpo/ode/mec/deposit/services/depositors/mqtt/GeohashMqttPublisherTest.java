@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -38,6 +39,7 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttMessageFormat;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.GeoHashRoutedMsg;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.GeoRoutedMsg;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.Retention;
 
 /**
  * Unit tests for {@link GeohashMqttPublisher}.
@@ -119,6 +121,34 @@ class GeohashMqttPublisherTest {
         .setGeohash(geohash)
         .setTime(Timestamp.newBuilder().setSeconds(Instant.now().getEpochSecond()).build()).build()
         .toByteArray();
+  }
+
+  @Test
+  void retentionComesFromTheMessage() {
+    GeoHashRoutedMsg.Builder msg = GeoHashRoutedMsg.newBuilder().setGeohash(SAMPLE_GEOHASH);
+    assertEquals(Retention.NONE, GeohashMqttPublisher.retention(msg.build()));
+    assertEquals(Retention.retain(null),
+        GeohashMqttPublisher.retention(msg.setRetain(true).build()));
+    assertEquals(Retention.retain(300L),
+        GeohashMqttPublisher.retention(msg.setRetain(true).setExpirySeconds(300).build()));
+  }
+
+  @Test
+  void retainedMessageIsNotRetainedOnEtx() throws Exception {
+    byte[] kafkaPayload = GeoHashRoutedMsg.parseFrom(
+        buildInputGeoHashRoutedMsg(SAMPLE_BSM_BYTES, SAMPLE_GEOHASH)).toBuilder().setRetain(true)
+        .build().toByteArray();
+    publisher.geohashPublishListener(kafkaPayload);
+    verify(mqttService).publishAsn1Bytes(anyString(), any(byte[].class), eq(false));
+  }
+
+  @Test
+  void clearRequestPublishesNothingToEtx() {
+    byte[] clear = GeoHashRoutedMsg.newBuilder().setGeohash(SAMPLE_GEOHASH).setRetain(true)
+        .build().toByteArray();
+    publisher.geohashPublishListener(clear);
+    verify(mqttService, never()).publishAsn1Bytes(anyString(), any(byte[].class),
+        anyBoolean());
   }
 
   @Test

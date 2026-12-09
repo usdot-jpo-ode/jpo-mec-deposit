@@ -100,7 +100,7 @@ public class MqttBrokerConfiguration {
         .username(provider.username()).password(provider.password()).qos(properties.getQos())
         .publishRate(properties.getPublishRate())
         .circuitBreakerFailureThreshold(properties.getCircuitBreakerFailureThreshold())
-        .mqttV5(properties.getV5Providers().contains(provider.key())).build();
+        .mqttV5(usesMqttV5(provider, properties)).build();
   }
 
   private static ProviderMqttClient.Settings settings(MbMqttProperties mb) {
@@ -111,6 +111,14 @@ public class MqttBrokerConfiguration {
         .clientId(mb.getClientId()).username(mb.getUsername()).password(mb.getPassword())
         .qos(mb.getQos()).publishRate(mb.getMaxMessagesPerSecond())
         .circuitBreakerFailureThreshold(mb.getCircuitBreakerFailureThreshold()).build();
+  }
+
+  /** The API's MQTT version; {@code MQTT_V5_PROVIDERS} only if the API serves none. */
+  static boolean usesMqttV5(LoadedProvider provider, MqttProvidersProperties properties) {
+    if (provider.mqttVersion() != null) {
+      return "V5".equalsIgnoreCase(provider.mqttVersion());
+    }
+    return properties.getV5Providers().contains(provider.key());
   }
 
   /** MB isn't an API provider; its topics are {@code v1/g32/<geohash>/<message ID>}. */
