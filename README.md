@@ -211,6 +211,8 @@ A TIM that ends the TIM instead is published without retain, then an empty retai
 
 A geohash message with `retain` and no message bytes clears its geohash's topic, and one whose `expiresAt` has passed is published without retain and then clears it.
 
+The kafka-producer sends retained geohash messages when their deployment changes and again every `KAFKA_PRODUCER_RETAIN_REFRESH_INTERVAL` (default 5 minutes), not every second. Set the topic's `messageExpirySeconds` well above that interval, or a TIM with no end time expires between sends.
+
 AV's TIM topics end in the geohash, so each geohash cell holds one retained TIM: the latest. ETX never gets retained messages.
 
 #### Monitoring
