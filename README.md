@@ -209,11 +209,11 @@ A TIM that ends the TIM instead is published without retain, then an empty retai
 - every data frame has a `durationTime` of 0;
 - or every data frame has already ended.
 
-A geohash message with `retain` whose `expiresAt` has passed only clears its topic. The kafka-producer clears a removed deployment this way, sending its message with `expiresAt` 0. A geohash message with `retain` and no message bytes clears the geohash's topic without a packet ID.
+A geohash message with `retain` whose `expiresAt` has passed only clears its topic. The kafka-producer clears a removed deployment this way, sending its message with `expiresAt` 0. A geohash message with `retain` and no message bytes clears the geohash's topic without a packet ID, so it doesn't reach topics that end in `packetId`; the kafka-producer clears with the removed TIM's bytes instead.
 
 The kafka-producer sends retained geohash messages when their deployment changes and again every `KAFKA_PRODUCER_RETAIN_REFRESH_INTERVAL` (default 5 minutes), not every second. Set the topic's `messageExpirySeconds` well above that interval, or a TIM with no end time expires between sends.
 
-Give each TIM its own retained topic by ending the publish topic with a level named `packetId`, for example `TIM/unsigned/J2735/@/packetId`. mec-deposit replaces it with the TIM's packet ID in upper-case hex, read from the UPER bytes, or with `none` if the TIM has none. Subscribers use `TIM/unsigned/J2735/@/+`. Without that level, each geohash cell holds one retained TIM: the latest. ETX never gets retained messages.
+Give each TIM its own retained topic by ending the publish topic with a level named `packetId`, for example `TIM/unsigned/J2735/@/packetId`. mec-deposit replaces it with the TIM's packet ID in upper-case hex, read from the UPER bytes, or with `none` if the TIM has none or is signed (IEEE 1609.2), so signed TIMs in a cell share one retained topic. Subscribers use `TIM/unsigned/J2735/@/+`. Without that level, each geohash cell holds one retained TIM: the latest. ETX never gets retained messages.
 
 #### Monitoring
 

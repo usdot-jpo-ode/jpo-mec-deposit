@@ -28,6 +28,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +51,7 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientSubType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttMessageFormat;
+import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttFanoutPublishResult;
 import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.EtxRegistrationRefreshService;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
@@ -191,6 +194,14 @@ class BsmMqttDepositorTest {
     double errorCount =
         registry.get("mec-deposit.etx.mqtt.error").tag("message.type", "BSM").counter().count();
     assert (errorCount > 0);
+  }
+
+  @Test
+  void messageNoProviderPublishesIsSkippedNotFailed() {
+    ReflectionTestUtils.invokeMethod(depositor, "handleResult",
+        new MqttFanoutPublishResult(Set.of(), Set.of(), Map.of()), Instant.now().toString(),
+        LocalDateTime.now(), "00", EtxMessageType.BSM);
+    verifyNoInteractions(kafkaTemplate);
   }
 
   @Test

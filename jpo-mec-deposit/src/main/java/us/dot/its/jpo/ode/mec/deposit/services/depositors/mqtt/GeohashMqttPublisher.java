@@ -154,7 +154,10 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
 
   /**
    * Clears the retained TIM in a geohash, on the providers that retain them. Without the message
-   * its type is unknown; the kafka-producer only asks for TIMs to be retained.
+   * its type is unknown; the kafka-producer only asks for TIMs to be retained. Without its bytes
+   * there is no packet ID either, so a topic ending in {@code packetId} becomes {@code .../none}
+   * and the per-packet retained TIMs are left alone. The kafka-producer instead clears a removed
+   * TIM by sending its bytes with {@code expiresAt} 0.
    */
   private void clearRetained(String geohash) {
     MqttFanoutPublishResult result = multiBrokerPublishService.publish(

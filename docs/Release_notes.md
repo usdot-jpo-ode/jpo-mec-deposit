@@ -37,7 +37,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 | `NMI_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD`, `AV_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` |
 | `ETX_MQTT_BROKER_URI`, `ETX_MQTT_USE_TLS`, `ETX_MQTT_USE_REGISTRATION` | Nothing; ETX always registers and uses TLS |
 
-MB now only needs `MB_MQTT_ENABLED`. The per-message toggles (`*_DEPOSITORS_*`) are unchanged. To roll back, redeploy 2.x with its old environment.
+MB no longer needs the ETX multi-broker settings; its `MB_MQTT_*` settings are unchanged. The per-message toggles (`*_DEPOSITORS_*`) are unchanged. To roll back, redeploy 2.x with its old environment.
 
 ----------------------------------------
 

@@ -115,7 +115,11 @@ public class ProviderMqttClient implements AutoCloseable {
       recordFailure();
       throw dropped("disconnected");
     }
-    if (availableTokens.getAndUpdate(current -> current > 0 ? current - 1 : 0) == 0) {
+    // Clearing a retained message is exempt: if it were dropped, a cancelled TIM would stay
+    // retained until it expires.
+    boolean clearsRetained = retain && payload.length == 0;
+    if (!clearsRetained
+        && availableTokens.getAndUpdate(current -> current > 0 ? current - 1 : 0) == 0) {
       throw dropped("rate_limit");
     }
     if (connection.pendingCount() >= MAX_PENDING) {

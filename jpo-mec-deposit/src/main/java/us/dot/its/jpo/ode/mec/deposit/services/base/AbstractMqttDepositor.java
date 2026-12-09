@@ -87,10 +87,15 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
           result.mqttBrokerTargets(), type);
       return;
     }
+    if (result.failures().isEmpty()) {
+      // No provider has a topic for it, or none retains the TIM it clears: skipped, not failed.
+      log.debug("{} not sent: no provider publishes it", type);
+      return;
+    }
     String reasons = result.failures().entrySet().stream()
         .map(failure -> failure.getKey() + " " + failure.getValue())
         .collect(Collectors.joining(", "));
-    publishFailure("Not sent: " + (reasons.isEmpty() ? "no topic could be built" : reasons),
+    publishFailure("Not sent: " + reasons,
         result.topics(), Instant.parse(odeReceivedAt).toEpochMilli(), asn1Hex, type);
   }
 

@@ -15,6 +15,9 @@ import java.util.Optional;
  * {@code packetID}, {@code urlB} and {@code regional}, then {@code msgCnt} (7 bits), then
  * {@code timeStamp} (20 bits) if present, then {@code packetID} (9 bytes) if present.</li>
  * </ol>
+ *
+ * <p>Signed IEEE 1609.2 TIMs wrap the MessageFrame, so they are read as having no packet ID: on a
+ * signed topic every TIM in a cell shares the {@code none} topic.
  */
 public final class TimPacketId {
   private static final int TIM_MESSAGE_ID = 31;

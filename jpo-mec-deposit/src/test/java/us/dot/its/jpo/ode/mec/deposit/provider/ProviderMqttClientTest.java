@@ -157,6 +157,18 @@ class ProviderMqttClientTest {
   }
 
   @Test
+  void clearingARetainedMessageIsNotRateLimited() throws Exception {
+    try (FakeBroker broker = new FakeBroker();
+        ProviderMqttClient client = client(broker.port(), 1)) {
+      await(client::isConnected);
+      for (int i = 0; i < 5; i++) {
+        client.publish("a/b", new byte[0], 0, true, null);
+      }
+      assertEquals(0, dropped("rate_limit"));
+    }
+  }
+
+  @Test
   void pausesAfterRepeatedFailures() throws Exception {
     int unusedPort;
     try (ServerSocket socket = new ServerSocket(0)) {
