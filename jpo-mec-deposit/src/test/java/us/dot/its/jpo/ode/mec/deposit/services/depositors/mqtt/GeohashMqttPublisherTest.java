@@ -125,12 +125,15 @@ class GeohashMqttPublisherTest {
 
   @Test
   void retentionComesFromTheMessage() {
+    Instant now = Instant.parse("2026-03-01T00:00:00Z");
     GeoHashRoutedMsg.Builder msg = GeoHashRoutedMsg.newBuilder().setGeohash(SAMPLE_GEOHASH);
-    assertEquals(Retention.NONE, GeohashMqttPublisher.retention(msg.build()));
-    assertEquals(Retention.retain(null),
-        GeohashMqttPublisher.retention(msg.setRetain(true).build()));
-    assertEquals(Retention.retain(300L),
-        GeohashMqttPublisher.retention(msg.setRetain(true).setExpirySeconds(300).build()));
+    assertEquals(Retention.NONE, GeohashMqttPublisher.retention(msg.build(), now));
+    msg.setRetain(true);
+    assertEquals(Retention.retain(null), GeohashMqttPublisher.retention(msg.build(), now));
+    msg.setExpiresAt(Timestamp.newBuilder().setSeconds(now.getEpochSecond() + 300));
+    assertEquals(Retention.retain(300L), GeohashMqttPublisher.retention(msg.build(), now));
+    msg.setExpiresAt(Timestamp.newBuilder().setSeconds(now.getEpochSecond() - 1));
+    assertEquals(Retention.cancel("expired"), GeohashMqttPublisher.retention(msg.build(), now));
   }
 
   @Test

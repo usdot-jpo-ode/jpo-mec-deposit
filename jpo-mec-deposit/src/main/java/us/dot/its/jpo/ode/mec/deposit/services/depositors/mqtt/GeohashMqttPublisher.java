@@ -2,6 +2,7 @@ package us.dot.its.jpo.ode.mec.deposit.services.depositors.mqtt;
 
 import ch.hsr.geohash.GeoHash;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -73,7 +74,8 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
 
   /**
    * Listens for GeoHashRoutedMsg protobuf messages from Kafka and fans out to MQTT brokers. A
-   * message with {@code retain} set is retained where the provider allows it; one with
+   * message with {@code retain} set is retained where the provider allows it, until its
+   * {@code expiresAt}; one with
    * {@code retain} set and no bytes clears the geohash's retained TIM.
    *
    * @param geoHashRoutedMsgBytes The GeoHashRoutedMsg protobuf message bytes from Kafka
@@ -117,7 +119,8 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
       Instant depositedInstant = depositedAt.toInstant(ZoneOffset.UTC);
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(type, originalMessageBytes, depositedInstant, latitude, longitude,
-              List.of(MessageTarget.in(geohash)), etxTopics, retention(geoHashRoutedMsg)),
+              List.of(MessageTarget.in(geohash)), etxTopics,
+              retention(geoHashRoutedMsg, depositedInstant)),
           provider -> etxProperties.isMqttDepositorEnabled(provider, "geohash"));
       log.debug("Published {} for geohash {} to {}", type, geohash, fanout.topics());
 
@@ -128,13 +131,21 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
     }
   }
 
-  /** Retained if the message asks to be, for its {@code expirySeconds} if set. */
-  static Retention retention(GeoHashRoutedMsg msg) {
+  /**
+   * Retained if the message asks to be, until its {@code expiresAt} if set. One that has already
+   * expired is published without retain and clears its topic.
+   */
+  static Retention retention(GeoHashRoutedMsg msg, Instant now) {
     if (!msg.getRetain()) {
       return Retention.NONE;
     }
-    long expirySeconds = Integer.toUnsignedLong(msg.getExpirySeconds());
-    return Retention.retain(expirySeconds == 0 ? null : expirySeconds);
+    if (!msg.hasExpiresAt()) {
+      return Retention.retain(null);
+    }
+    Instant expiresAt =
+        Instant.ofEpochSecond(msg.getExpiresAt().getSeconds(), msg.getExpiresAt().getNanos());
+    long secondsLeft = Duration.between(now, expiresAt).toSeconds();
+    return secondsLeft <= 0 ? Retention.cancel("expired") : Retention.retain(secondsLeft);
   }
 
   /**

@@ -203,13 +203,13 @@ A TIM is retained, so that subscribers that connect later still get it, only if 
 2. The provider's TIM publish topic in the API has `retain: true`.
 3. The message asks for it: every TIM from `topic.OdeTimJson`, and geohash messages whose `retain` field is set.
 
-A retained TIM expires when its last data frame ends (`startYear`, `startTime` and `durationTime`), at most after the topic's `messageExpirySeconds`, or one day if that's unset.
+A retained TIM expires when its last data frame ends (`startYear`, `startTime` and `durationTime`), or at a geohash message's `expiresAt`, at most after the topic's `messageExpirySeconds`, or one day if that's unset.
 
 A TIM that ends the TIM instead is published without retain, then an empty retained message clears its topics:
 - every data frame has a `durationTime` of 0;
 - or every data frame has already ended.
 
-A geohash message with `retain` and no message bytes clears its geohash's topic.
+A geohash message with `retain` and no message bytes clears its geohash's topic, and one whose `expiresAt` has passed is published without retain and then clears it.
 
 AV's TIM topics end in the geohash, so each geohash cell holds one retained TIM: the latest. ETX never gets retained messages.
 
