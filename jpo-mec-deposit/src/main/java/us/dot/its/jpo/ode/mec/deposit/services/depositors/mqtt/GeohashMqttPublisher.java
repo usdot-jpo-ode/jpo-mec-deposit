@@ -132,8 +132,9 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
   }
 
   /**
-   * Retained if the message asks to be, until its {@code expiresAt} if set. One that has already
-   * expired is published without retain and clears its topic.
+   * Retained if the message asks to be, until its {@code expiresAt} if set. One whose
+   * {@code expiresAt} has passed only clears its topic: the kafka-producer sends a removed
+   * deployment's message with {@code expiresAt} 0 to clear it.
    */
   static Retention retention(GeoHashRoutedMsg msg, Instant now) {
     if (!msg.getRetain()) {
@@ -145,7 +146,10 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
     Instant expiresAt =
         Instant.ofEpochSecond(msg.getExpiresAt().getSeconds(), msg.getExpiresAt().getNanos());
     long secondsLeft = Duration.between(now, expiresAt).toSeconds();
-    return secondsLeft <= 0 ? Retention.cancel("expired") : Retention.retain(secondsLeft);
+    if (secondsLeft > 0) {
+      return Retention.retain(secondsLeft);
+    }
+    return Retention.clear(msg.getExpiresAt().getSeconds() == 0 ? "requested" : "expired");
   }
 
   /**

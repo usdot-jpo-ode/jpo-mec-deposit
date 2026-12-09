@@ -3,6 +3,7 @@ package us.dot.its.jpo.ode.mec.deposit.provider;
 import ch.hsr.geohash.GeoHash;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.springframework.lang.Nullable;
 import org.springframework.util.StringUtils;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse.Geohash;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
@@ -13,6 +14,13 @@ import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.Mess
  */
 public final class ProviderTopicBuilder {
   private static final String DEFAULT_SYMBOL = "@";
+  /**
+   * A literal topic level replaced by the message's packet ID, so each TIM gets its own retained
+   * topic. The API rejects undefined {@code {name}} variables, so this is a plain level.
+   */
+  public static final String PACKET_ID_LEVEL = "packetId";
+  /** Replaces {@link #PACKET_ID_LEVEL} when the message has no packet ID. */
+  public static final String NO_PACKET_ID = "none";
   private static final int DEFAULT_PRECISION = 7;
   private static final Pattern NOT_PUBLISHABLE = Pattern.compile("[{}@|+#]|//|^/|/$|^$");
 
@@ -26,6 +34,15 @@ public final class ProviderTopicBuilder {
    *         a topic that can be published to
    */
   public static Optional<String> build(MessageTopic template, MessageTarget target) {
+    return build(template, target, null);
+  }
+
+  /**
+   * Like {@link #build(MessageTopic, MessageTarget)}, also replacing a {@code packetId} level with
+   * {@code packetId}, or with {@code none} if it is null.
+   */
+  public static Optional<String> build(MessageTopic template, MessageTarget target,
+      @Nullable String packetId) {
     if (template.topic() == null) {
       return Optional.empty();
     }
@@ -42,6 +59,8 @@ public final class ProviderTopicBuilder {
           return Optional.empty();
         }
         levels[i] = path;
+      } else if (levels[i].equals(PACKET_ID_LEVEL)) {
+        levels[i] = packetId == null ? NO_PACKET_ID : packetId;
       }
     }
     String topic = String.join("/", levels);

@@ -133,7 +133,10 @@ class GeohashMqttPublisherTest {
     msg.setExpiresAt(Timestamp.newBuilder().setSeconds(now.getEpochSecond() + 300));
     assertEquals(Retention.retain(300L), GeohashMqttPublisher.retention(msg.build(), now));
     msg.setExpiresAt(Timestamp.newBuilder().setSeconds(now.getEpochSecond() - 1));
-    assertEquals(Retention.cancel("expired"), GeohashMqttPublisher.retention(msg.build(), now));
+    assertEquals(Retention.clear("expired"), GeohashMqttPublisher.retention(msg.build(), now));
+    // The kafka-producer's clear for a removed deployment.
+    msg.setExpiresAt(Timestamp.newBuilder().setSeconds(0));
+    assertEquals(Retention.clear("requested"), GeohashMqttPublisher.retention(msg.build(), now));
   }
 
   @Test

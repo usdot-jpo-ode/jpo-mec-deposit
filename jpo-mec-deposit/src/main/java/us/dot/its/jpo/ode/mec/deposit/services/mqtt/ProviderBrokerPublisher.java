@@ -15,6 +15,7 @@ import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderMqttClient;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderPayloadEncoder;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderTopicBuilder;
+import us.dot.its.jpo.ode.mec.deposit.utils.TimPacketId;
 
 /**
  * Publishes to a provider whose topics and payload formats are data rather than code: every
@@ -85,9 +86,7 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
       report("skipped", message.type(), "no publish topic is configured for it");
       return Optional.empty();
     }
-    Set<String> topics = new LinkedHashSet<>();
-    message.targets().forEach(
-        target -> ProviderTopicBuilder.build(settings, target).ifPresent(topics::add));
+    Set<String> topics = topics(settings, message);
     if (topics.isEmpty()) {
       report("skipped", message.type(), "no topic could be built from " + settings.topic());
       return Optional.empty();
@@ -128,12 +127,20 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
     return sent;
   }
 
+  /** The message's topics; a {@code packetId} level becomes a TIM's packet ID. */
+  private static Set<String> topics(MessageTopic settings, DepositMessage message) {
+    String packetId = message.type() == EtxMessageType.TIM
+        ? TimPacketId.of(message.message()).orElse(null) : null;
+    Set<String> topics = new LinkedHashSet<>();
+    message.targets().forEach(target -> ProviderTopicBuilder.build(settings, target, packetId)
+        .ifPresent(topics::add));
+    return topics;
+  }
+
   /** Topics whose retained message should be cleared, with an empty payload. */
   private Optional<BrokerPublishPayload> clear(MessageTopic settings, DepositMessage message,
       String reason) {
-    Set<String> topics = new LinkedHashSet<>();
-    message.targets().forEach(
-        target -> ProviderTopicBuilder.build(settings, target).ifPresent(topics::add));
+    Set<String> topics = topics(settings, message);
     // An empty retained message removes the topic's retained message.
     return topics.isEmpty() ? Optional.empty()
         : Optional.of(new BrokerPublishPayload(topics, CLEAR, settings.qos(), true, null, false,

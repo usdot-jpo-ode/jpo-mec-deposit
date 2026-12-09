@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -123,6 +124,23 @@ class ProviderBrokerPublisherTest {
         isNull());
     assertEquals(1, registry.get("mec-deposit.provider.mqtt.cleared").tag("reason", "requested")
         .counter().count());
+  }
+
+  @Test
+  void eachTimGetsItsOwnTopicFromItsPacketId() {
+    when(client.isMqttV5()).thenReturn(true);
+    ProviderBrokerPublisher publisher = new ProviderBrokerPublisher("av", Map.of("TIM",
+        new MessageTopic("TIM", "TIM/unsigned/J2735/@/packetId", "UNSIGNED_UPER", "BINARY", null,
+            1, true, 600L)), client, registry);
+    byte[] tim = HexFormat.of().parseHex("001f0b" + "200" + "0102030405060708FF" + "0");
+    DepositMessage message = new DepositMessage(EtxMessageType.TIM, tim, Instant.now(), null,
+        null, List.of(MessageTarget.in("9x")), Set::of, Retention.retain(60L));
+    assertEquals(Set.of("TIM/unsigned/J2735/9/x/0102030405060708FF"),
+        publisher.prepare(message).orElseThrow().topics());
+    assertEquals(Set.of("TIM/unsigned/J2735/9/x/0102030405060708FF"),
+        publisher.prepare(new DepositMessage(EtxMessageType.TIM, tim, Instant.now(), null, null,
+            List.of(MessageTarget.in("9x")), Set::of, Retention.clear("requested")))
+            .orElseThrow().topics());
   }
 
   @Test
