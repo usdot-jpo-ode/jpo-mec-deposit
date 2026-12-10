@@ -96,7 +96,7 @@ public class MapMqttDepositor extends AbstractMqttDepositor {
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(messageType, rawMessageBytes, depositedAt.toInstant(ZoneOffset.UTC),
               null, null, targets, etxTopics),
-          provider -> etxProperties.isMqttDepositorEnabled(provider, "map"), false);
+          provider -> etxProperties.isMqttDepositorEnabled(provider, "map"));
 
       handleResult(fanout, odeReceivedAt, depositedAt, asn1Hex, messageType);
     } catch (Exception e) {
