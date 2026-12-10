@@ -27,7 +27,7 @@ public interface BrokerPublisher extends AutoCloseable {
    * @return the topics it was sent to
    * @throws MessageNotSentException if it was dropped for every topic
    */
-  Set<String> publish(BrokerPublishPayload payload, boolean retain);
+  Set<String> publish(BrokerPublishPayload payload);
 
   @Override
   default void close() {

@@ -15,6 +15,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 - **Metrics**: `mec-deposit.{nmi,av,mb}.mqtt.circuit.skipped` are replaced by `mec-deposit.provider.mqtt.dropped{provider,reason="circuit_open"}`.
 - **MQTT 5**: each provider connects with the MQTT version the API gives it (`V5` or `V3_1_1`). Providers without one use 3.1.1.
 - **QoS for each topic** comes from the API's message topics (0 if unset).
+- **Retained TIMs**: TIMs can be retained on MQTT 5 providers whose TIM publish topic is marked `retain` in the API, so subscribers that connect later still get them. Each expires when its last data frame ends, at most after the topic's `messageExpirySeconds`. A TIM whose data frames all have a `durationTime` of 0, or have all ended, clears the retained TIM on its topics. Geohash messages are retained when the kafka-producer sets `retain`, until their `expiresAt`, and cleared when it sends a removed deployment's message with `expiresAt` 0. A publish topic level named `packetId` is replaced with the TIM's packet ID, so each TIM in a cell is retained on its own topic. ETX never gets retained messages.
 - **Deposit metrics** report success, and list a provider, only if the message was sent. Messages that were rate limited or had no connection used to count as sent.
 
 ### **Upgrade guide**
@@ -34,7 +35,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 | `NMI_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD`, `AV_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` |
 | `ETX_MQTT_BROKER_URI`, `ETX_MQTT_USE_TLS`, `ETX_MQTT_USE_REGISTRATION` | Nothing; ETX always registers and uses TLS |
 
-MB now only needs `MB_MQTT_ENABLED`. The per-message toggles (`*_DEPOSITORS_*`) are unchanged. To roll back, redeploy 2.x with its old environment.
+MB no longer needs the ETX multi-broker settings; its `MB_MQTT_*` settings are unchanged. The per-message toggles (`*_DEPOSITORS_*`) are unchanged. To roll back, redeploy 2.x with its old environment.
 
 ----------------------------------------
 

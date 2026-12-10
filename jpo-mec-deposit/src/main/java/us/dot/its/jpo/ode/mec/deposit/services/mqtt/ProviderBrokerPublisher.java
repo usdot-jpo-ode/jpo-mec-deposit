@@ -11,16 +11,24 @@ import lombok.extern.slf4j.Slf4j;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderMqttClient;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderPayloadEncoder;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderTopicBuilder;
+import us.dot.its.jpo.ode.mec.deposit.utils.TimPacketId;
 
 /**
  * Publishes to a provider whose topics and payload formats are data rather than code: every
  * provider except ETX.
+ *
+ * <p>A message that asks to be retained is retained only if the client uses MQTT 5 and the API
+ * marks its type's publish topic {@code retain}. It is then given an expiry, so it can't stay on
+ * the broker forever.
  */
 @Slf4j
 public class ProviderBrokerPublisher implements BrokerPublisher {
+  private static final byte[] CLEAR = new byte[0];
+
   private final String provider;
   private final Map<String, MessageTopic> publishTopics;
   private final ProviderMqttClient client;
@@ -38,6 +46,16 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
     this.publishTopics = publishTopics;
     this.client = client;
     this.registry = registry;
+    publishTopics.values().stream().filter(topic -> Boolean.TRUE.equals(topic.retain()))
+        .forEach(topic -> {
+          if (client.isMqttV5()) {
+            log.info("{} {} messages are retained when they ask to be, on {}", provider,
+                topic.messageType(), topic.topic());
+          } else {
+            log.warn("{} {} messages are not retained: retained messages need MQTT 5 for their "
+                + "expiry", provider, topic.messageType());
+          }
+        });
   }
 
   @Override
@@ -56,13 +74,17 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
   @Override
   public Optional<BrokerPublishPayload> prepare(DepositMessage message) {
     MessageTopic settings = publishTopics.get(message.type().name());
+    Retention retention = message.retention();
+    boolean retains =
+        settings != null && Boolean.TRUE.equals(settings.retain()) && client.isMqttV5();
+    if (retention.mode() == Retention.Mode.CLEAR) {
+      return retains ? clear(settings, message, retention.reason()) : Optional.empty();
+    }
     if (settings == null) {
       report("skipped", message.type(), "no publish topic is configured for it");
       return Optional.empty();
     }
-    Set<String> topics = new LinkedHashSet<>();
-    message.targets().forEach(
-        target -> ProviderTopicBuilder.build(settings, target).ifPresent(topics::add));
+    Set<String> topics = topics(settings, message);
     if (topics.isEmpty()) {
       report("skipped", message.type(), "no topic could be built from " + settings.topic());
       return Optional.empty();
@@ -79,13 +101,63 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
       report("format.mismatch", message.type(),
           "messages don't match format " + settings.payloadFormat() + "; published anyway");
     }
-    return Optional.of(new BrokerPublishPayload(topics, payload.get(), settings.qos()));
+    boolean retain = retains && retention.mode() == Retention.Mode.RETAIN;
+    boolean clearAfter = retains && retention.mode() == Retention.Mode.CANCEL;
+    return Optional.of(new BrokerPublishPayload(topics, payload.get(), settings.qos(), retain,
+        retain ? retention.expirySeconds(settings.messageExpirySeconds()) : null, clearAfter,
+        clearAfter ? retention.reason() : null));
   }
 
   @Override
-  public Set<String> publish(BrokerPublishPayload payload, boolean retain) {
-    return BrokerPublisher.publishEach(payload.topics(),
-        topic -> client.publish(topic, payload.payload(), payload.qos(), retain));
+  public Set<String> publish(BrokerPublishPayload payload) {
+    Set<String> sent = BrokerPublisher.publishEach(payload.topics(),
+        topic -> client.publish(topic, payload.payload(), payload.qos(), payload.retain(),
+            payload.expirySeconds()));
+    if (payload.retain() && payload.payload().length == 0) {
+      clearedCounter(payload.reason()).increment(sent.size());
+    } else if (payload.retain()) {
+      Counter.builder("mec-deposit.provider.mqtt.retained").tag("provider", provider)
+          .register(registry).increment(sent.size());
+    }
+    if (payload.clearAfter()) {
+      sent.forEach(topic -> clear(topic, payload.qos(), payload.reason()));
+    }
+    return sent;
+  }
+
+  /** The message's topics; a {@code packetId} level becomes a TIM's packet ID. */
+  private static Set<String> topics(MessageTopic settings, DepositMessage message) {
+    String packetId = message.type() == EtxMessageType.TIM
+        ? TimPacketId.of(message.message()).orElse(null) : null;
+    Set<String> topics = new LinkedHashSet<>();
+    message.targets().forEach(target -> ProviderTopicBuilder.build(settings, target, packetId)
+        .ifPresent(topics::add));
+    return topics;
+  }
+
+  /** Topics whose retained message should be cleared, with an empty payload. */
+  private Optional<BrokerPublishPayload> clear(MessageTopic settings, DepositMessage message,
+      String reason) {
+    Set<String> topics = topics(settings, message);
+    // An empty retained message removes the topic's retained message.
+    return topics.isEmpty() ? Optional.empty()
+        : Optional.of(new BrokerPublishPayload(topics, CLEAR, settings.qos(), true, null, false,
+            reason));
+  }
+
+  /** Publishes an empty retained message, which removes the topic's retained message. */
+  private void clear(String topic, Integer qos, String reason) {
+    try {
+      client.publish(topic, CLEAR, qos, true, null);
+      clearedCounter(reason).increment();
+    } catch (MessageNotSentException e) {
+      // Already counted as dropped; the retained message expires on its own.
+    }
+  }
+
+  private Counter clearedCounter(String reason) {
+    return Counter.builder("mec-deposit.provider.mqtt.cleared").tag("provider", provider)
+        .tag("reason", reason == null ? "requested" : reason).register(registry);
   }
 
   @Override
