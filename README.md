@@ -231,6 +231,8 @@ Deploy a producer with MAP field 6 support before enabling retained MAPs. The pr
 
 #### Monitoring
 
+`/actuator/health` hides details by default. On a protected management endpoint, set `MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS=always` to see provider connectivity and topic counts. This exposes details for all health contributors to everyone with endpoint access. Use `when-authorized` with configured management authentication to restrict visibility. A disconnected provider does not change overall health.
+
 Micrometer metrics are exposed for Prometheus scraping at `/actuator/prometheus` (port `8082`).
 
 | Metric | Meaning |
