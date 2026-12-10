@@ -79,13 +79,13 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
       report("format.mismatch", message.type(),
           "messages don't match format " + settings.payloadFormat() + "; published anyway");
     }
-    return Optional.of(new BrokerPublishPayload(topics, payload.get()));
+    return Optional.of(new BrokerPublishPayload(topics, payload.get(), settings.qos()));
   }
 
   @Override
   public Set<String> publish(BrokerPublishPayload payload, boolean retain) {
     return BrokerPublisher.publishEach(payload.topics(),
-        topic -> client.publish(topic, payload.payload(), retain));
+        topic -> client.publish(topic, payload.payload(), payload.qos(), retain));
   }
 
   @Override

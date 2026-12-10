@@ -166,13 +166,12 @@ public class ProviderRegistry {
           "the API lists no topics this account may publish to; it may need the DEPOSITOR role");
     }
     return new LoadedProvider(key, brokerUri(mqtt), username, password,
-        Collections.unmodifiableMap(publishTopics));
+        Collections.unmodifiableMap(publishTopics), mqtt.version());
   }
 
   private static MessageTopic withGeohash(MessageTopic topic, List<AclRuleResponse> rules) {
-    return new MessageTopic(topic.messageType(), topic.topic(), topic.payloadFormat(),
-        topic.payloadEncoding(), rules.stream().filter(rule -> rule.allowsPublish(topic.topic()))
-            .map(AclRuleResponse::geohash).filter(Objects::nonNull).findFirst().orElse(null));
+    return topic.withGeohash(rules.stream().filter(rule -> rule.allowsPublish(topic.topic()))
+        .map(AclRuleResponse::geohash).filter(Objects::nonNull).findFirst().orElse(null));
   }
 
   static String brokerUri(ProviderResponse.Mqtt mqtt) {

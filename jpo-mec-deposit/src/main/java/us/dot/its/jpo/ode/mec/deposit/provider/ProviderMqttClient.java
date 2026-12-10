@@ -3,6 +3,7 @@ package us.dot.its.jpo.ode.mec.deposit.provider;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -11,23 +12,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
 import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
-import org.eclipse.paho.client.mqttv3.IMqttActionListener;
-import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
-import org.eclipse.paho.client.mqttv3.IMqttToken;
-import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
-import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
-import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
-import org.eclipse.paho.client.mqttv3.MqttException;
-import org.eclipse.paho.client.mqttv3.MqttMessage;
-import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 import org.springframework.lang.Nullable;
-import org.springframework.util.StringUtils;
+import us.dot.its.jpo.ode.mec.deposit.provider.MqttConnection.MqttConnectionException;
+import us.dot.its.jpo.ode.mec.deposit.provider.MqttConnection.QueueFullException;
 
 /**
  * Publish-only MQTT client for one provider.
  *
- * <p>One Paho client is created and kept until shutdown. This class retries the first connection;
- * after that Paho reconnects by itself. The client is never recreated, so the two can't race.
+ * <p>One connection is created and kept until shutdown. This class retries the first attempt; after
+ * that Paho reconnects by itself. The connection is never recreated, so the two can't race.
  *
  * <p>{@link #publish} never blocks. It throws if the client is disconnected, over the rate limit or
  * has too many messages waiting. After repeated failures messages are dropped without trying, until
@@ -44,11 +37,12 @@ public class ProviderMqttClient implements AutoCloseable {
    * Connection and publish settings.
    *
    * @param brokerUri Paho server URI; {@code ssl} and {@code wss} use the JVM's trusted CAs
+   * @param mqttV5 use MQTT 5 instead of 3.1.1
    */
   @Builder
   public record Settings(String provider, String brokerUri, String clientId,
       @Nullable String username, @Nullable String password, int qos, int publishRate,
-      int circuitBreakerFailureThreshold) {
+      int circuitBreakerFailureThreshold, boolean mqttV5) {
 
     /** Omits the credentials. */
     @Override
@@ -60,11 +54,11 @@ public class ProviderMqttClient implements AutoCloseable {
 
   private final Settings settings;
   private final MeterRegistry registry;
-  private final MqttAsyncClient mqttClient;
+  private final MqttConnection connection;
   private final AtomicInteger availableTokens;
   private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
   private final Map<String, LongAdder> unloggedDrops = new ConcurrentHashMap<>();
-  private final IMqttActionListener deliveryListener = new DeliveryListener();
+  private final Set<String> loggedRefusals = ConcurrentHashMap.newKeySet();
 
   private final Object circuitLock = new Object();
   private int consecutiveFailures; // guarded by circuitLock
@@ -80,15 +74,14 @@ public class ProviderMqttClient implements AutoCloseable {
     this.settings = settings;
     this.registry = registry;
     try {
-      mqttClient =
-          new MqttAsyncClient(settings.brokerUri(), settings.clientId(), new MemoryPersistence());
-    } catch (MqttException | IllegalArgumentException e) {
+      MqttConnection.Listener listener = new ConnectionListener();
+      connection = settings.mqttV5() ? new MqttV5Connection(settings, listener)
+          : new MqttV3Connection(settings, MAX_PENDING, listener);
+    } catch (MqttConnectionException e) {
       scheduler.shutdownNow();
       throw new IllegalStateException(
           "Cannot create the MQTT client for provider " + settings.provider(), e);
     }
-    mqttClient.setCallback(new ConnectionCallback());
-
     int rate = Math.max(settings.publishRate(), 1);
     availableTokens = new AtomicInteger(rate);
     scheduler.scheduleAtFixedRate(() -> availableTokens.set(rate), 1, 1, TimeUnit.SECONDS);
@@ -97,31 +90,41 @@ public class ProviderMqttClient implements AutoCloseable {
   }
 
   /**
-   * Hands a message to the connection for sending. A broker that refuses the message doesn't say
-   * so in MQTT 3.1.1, so returning normally doesn't mean the broker accepted it.
+   * Hands a message to the connection for sending. Returning normally doesn't mean the broker
+   * accepted it: only MQTT 5 at QoS 1 or 2 reports refusals, and only later.
    *
    * @throws MessageNotSentException if the message was dropped
    */
   public void publish(String topic, byte[] payload, boolean retain) {
+    publish(topic, payload, null, retain);
+  }
+
+  /**
+   * Hands a message to the connection for sending; see {@link #publish(String, byte[], boolean)}.
+   *
+   * @param qos QoS to publish with; null for the provider's default
+   * @throws MessageNotSentException if the message was dropped
+   */
+  public void publish(String topic, byte[] payload, @Nullable Integer qos, boolean retain) {
     if (circuitOpen && System.nanoTime() - circuitRetryAtNanos < 0) {
       throw dropped("circuit_open");
     }
-    if (!mqttClient.isConnected()) {
+    if (!connection.isConnected()) {
       recordFailure();
       throw dropped("disconnected");
     }
     if (availableTokens.getAndUpdate(current -> current > 0 ? current - 1 : 0) == 0) {
       throw dropped("rate_limit");
     }
-    if (mqttClient.getPendingDeliveryTokens().length >= MAX_PENDING) {
+    if (connection.pendingCount() >= MAX_PENDING) {
       throw dropped("queue_full");
     }
     try {
-      MqttMessage message = new MqttMessage(payload);
-      message.setQos(settings.qos());
-      message.setRetained(retain);
-      mqttClient.publish(topic, message, null, deliveryListener);
-    } catch (MqttException | IllegalArgumentException e) {
+      connection.publish(topic, payload, qos == null ? settings.qos() : qos, retain);
+    } catch (QueueFullException e) {
+      // The connection works, so this doesn't count toward pausing.
+      throw dropped("queue_full");
+    } catch (MqttConnectionException e) {
       log.error("{} MQTT publish failed for topic {}: {}", settings.provider(), topic,
           e.getMessage());
       recordFailure();
@@ -130,7 +133,7 @@ public class ProviderMqttClient implements AutoCloseable {
   }
 
   public boolean isConnected() {
-    return mqttClient.isConnected();
+    return connection.isConnected();
   }
 
   /** Sends what is waiting, then disconnects. */
@@ -138,44 +141,22 @@ public class ProviderMqttClient implements AutoCloseable {
   public void close() {
     scheduler.shutdownNow();
     try {
-      if (mqttClient.isConnected()) {
-        mqttClient.disconnect(2000).waitForCompletion(5000);
-      }
-      // Forced, as close otherwise fails if Paho is reconnecting.
-      mqttClient.close(true);
-    } catch (MqttException e) {
+      connection.close();
+    } catch (MqttConnectionException e) {
       log.debug("{} MQTT client did not close cleanly: {}", settings.provider(), e.getMessage());
     }
   }
 
   private void connect() {
     try {
-      mqttClient.connect(connectOptions())
-          .waitForCompletion(TimeUnit.SECONDS.toMillis(15));
-    } catch (MqttException e) {
+      connection.connect();
+    } catch (MqttConnectionException e) {
       log.warn("{} MQTT connection to {} failed: {}; retrying in {} s", settings.provider(),
           settings.brokerUri(), e.getMessage(), CONNECT_RETRY_SECONDS);
       if (!scheduler.isShutdown()) {
         scheduler.schedule(this::connect, CONNECT_RETRY_SECONDS, TimeUnit.SECONDS);
       }
     }
-  }
-
-  private MqttConnectOptions connectOptions() {
-    MqttConnectOptions options = new MqttConnectOptions();
-    options.setCleanSession(true);
-    options.setConnectionTimeout(10);
-    options.setKeepAliveInterval(30);
-    options.setMaxInflight(MAX_PENDING);
-    options.setMqttVersion(MqttConnectOptions.MQTT_VERSION_3_1_1);
-    options.setAutomaticReconnect(true);
-    if (StringUtils.hasText(settings.username())) {
-      options.setUserName(settings.username());
-    }
-    if (StringUtils.hasText(settings.password())) {
-      options.setPassword(settings.password().toCharArray());
-    }
-    return options;
   }
 
   private void recordFailure() {
@@ -221,41 +202,42 @@ public class ProviderMqttClient implements AutoCloseable {
     });
   }
 
-  private final class DeliveryListener implements IMqttActionListener {
+  private final class ConnectionListener implements MqttConnection.Listener {
     @Override
-    public void onSuccess(IMqttToken token) {
+    public void connected(boolean reconnect, String serverUri) {
+      log.info("{} MQTT {} {} to {} (clientId={})", settings.provider(),
+          settings.mqttV5() ? "5" : "3.1.1", reconnect ? "reconnected" : "connected", serverUri,
+          settings.clientId());
       closeCircuit();
     }
 
     @Override
-    public void onFailure(IMqttToken token, Throwable cause) {
+    public void connectionLost(@Nullable String reason) {
+      log.warn("{} MQTT connection lost: {}; reconnecting", settings.provider(),
+          reason == null ? "unknown cause" : reason);
+    }
+
+    @Override
+    public void published() {
+      closeCircuit();
+    }
+
+    @Override
+    public void failed() {
       dropped("error");
       recordFailure();
     }
-  }
 
-  private final class ConnectionCallback implements MqttCallbackExtended {
     @Override
-    public void connectComplete(boolean reconnect, String serverUri) {
-      log.info("{} MQTT {} to {} (clientId={})", settings.provider(),
-          reconnect ? "reconnected" : "connected", serverUri, settings.clientId());
+    public void refused(@Nullable String topic, String reason) {
+      // The connection works and the broker may accept other topics, so keep publishing.
       closeCircuit();
-    }
-
-    @Override
-    public void connectionLost(Throwable cause) {
-      log.warn("{} MQTT connection lost: {}; reconnecting", settings.provider(),
-          cause == null ? "unknown cause" : cause.getMessage());
-    }
-
-    @Override
-    public void messageArrived(String topic, MqttMessage message) {
-      // Publish-only client.
-    }
-
-    @Override
-    public void deliveryComplete(IMqttDeliveryToken token) {
-      // Not tracked.
+      String topicRoot = topic == null ? "" : topic.split("/", 2)[0];
+      if (loggedRefusals.add(topicRoot + " " + reason)) {
+        log.error("{} MQTT broker refused a message to {}: {} (logged once for {}/...)",
+            settings.provider(), topic, reason, topicRoot);
+      }
+      dropped("refused");
     }
   }
 }

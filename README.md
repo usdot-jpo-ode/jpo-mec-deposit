@@ -200,11 +200,11 @@ See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER
 | Metric | Meaning |
 | --- | --- |
 | `mec-deposit.mqtt.publish{broker,outcome}` | Messages sent to a provider, or not |
-| `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `queue_full` or `error` |
+| `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `queue_full`, `error` or `refused` (by an MQTT 5 broker) |
 | `mec-deposit.provider.mqtt.skipped{provider,message.type}` | No usable topic or payload format |
 | `mec-deposit.provider.mqtt.format.mismatch{provider,message.type}` | Sent, but signed when it should be unsigned or the reverse |
 
-Messages on `METRICS_KAFKA_TOPIC` have `success: true` if the message was sent to at least one provider, and `mqttBrokerTargets` lists which. Otherwise `errorMessage` gives the reason. A broker that refuses a message, for example because the account may not publish to the topic, doesn't report it, so the message still counts as sent.
+Messages on `METRICS_KAFKA_TOPIC` have `success: true` if the message was sent to at least one provider, and `mqttBrokerTargets` lists which. Otherwise `errorMessage` gives the reason. A message the broker refuses, for example because the account may not publish to the topic, still counts as sent. MQTT 5 brokers (a provider whose `version` in the API is `V5`) report refusals if the topic's QoS is 1 or 2: the first for each top topic level is logged, and all are counted as `refused`.
 
 ### ETX API Deposit
 

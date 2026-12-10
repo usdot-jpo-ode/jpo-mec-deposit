@@ -97,9 +97,10 @@ public class MqttBrokerConfiguration {
     return ProviderMqttClient.Settings.builder().provider(provider.key())
         .brokerUri(provider.brokerUri())
         .clientId(properties.getClientIdPrefix() + "-" + provider.key())
-        .username(provider.username()).password(provider.password()).qos(properties.getQos())
+        .username(provider.username()).password(provider.password())
         .publishRate(properties.getPublishRate())
-        .circuitBreakerFailureThreshold(properties.getCircuitBreakerFailureThreshold()).build();
+        .circuitBreakerFailureThreshold(properties.getCircuitBreakerFailureThreshold())
+        .mqttV5(usesMqttV5(provider)).build();
   }
 
   private static ProviderMqttClient.Settings settings(MbMqttProperties mb) {
@@ -110,6 +111,11 @@ public class MqttBrokerConfiguration {
         .clientId(mb.getClientId()).username(mb.getUsername()).password(mb.getPassword())
         .qos(mb.getQos()).publishRate(mb.getMaxMessagesPerSecond())
         .circuitBreakerFailureThreshold(mb.getCircuitBreakerFailureThreshold()).build();
+  }
+
+  /** MQTT 5 only if the API says so; 3.1.1 when it serves no version. */
+  static boolean usesMqttV5(LoadedProvider provider) {
+    return "V5".equalsIgnoreCase(provider.mqttVersion());
   }
 
   /** MB isn't an API provider; its topics are {@code v1/g32/<geohash>/<message ID>}. */
