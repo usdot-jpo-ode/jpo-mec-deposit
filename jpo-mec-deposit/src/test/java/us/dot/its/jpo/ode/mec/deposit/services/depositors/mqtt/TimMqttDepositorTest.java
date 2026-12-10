@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
@@ -35,8 +36,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.kafka.core.KafkaTemplate;
 import us.dot.its.jpo.asn.j2735.r2024.TravelerInformation.TravelerDataFrameList;
-import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties.MecDepositMetrics;
+import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
@@ -44,7 +45,6 @@ import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientSubType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttMessageFormat;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.GeofencePreviewResponse;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxBrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
@@ -52,7 +52,6 @@ import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
 import us.dot.its.jpo.ode.mec.deposit.utils.MapRefPointCollector;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttTopicBuilder;
 import us.dot.its.jpo.ode.model.OdeMessageFrameData;
-
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -106,8 +105,6 @@ class TimMqttDepositorTest {
     int staleMessageThreshold = 5000;
     when(etxProperties.resolveStaleMessageThresholdMs()).thenReturn(staleMessageThreshold);
     when(etxProperties.isMqttDepositorEnabled(any(), anyString())).thenReturn(true);
-    when(etxProperties.nmiMqttTopicPrecision()).thenReturn(7);
-    when(etxProperties.mqttTopicPrecision(any())).thenReturn(7);
     when(etxProperties.isTimMqttGeofencePreviewEnabled()).thenReturn(false);
     when(etxProperties.getClientType()).thenReturn(EtxClientType.SOFTWARE);
     when(etxProperties.getClientSubType()).thenReturn(EtxClientSubType.APPLICATION);
@@ -204,8 +201,8 @@ class TimMqttDepositorTest {
     depositor =
         new TimMqttDepositor(mecDepositProperties, etxProperties, mqttProperties, mqttService,
             registry,
-            new MultiBrokerPublishService(List.of(new EtxBrokerPublisher(mqttService)),
-                Set.of(MqttBrokerTarget.ETX), registry),
+            new MultiBrokerPublishService(
+                List.of(new EtxBrokerPublisher(mqttService, mqttProperties)), registry),
             kafkaTemplate, partnerClient, tokenManager);
     depositor.timDepositListener(createTimTestMessage(currentTimestamp));
 

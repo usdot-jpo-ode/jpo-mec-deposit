@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
@@ -23,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,15 +39,14 @@ import org.mockito.quality.Strictness;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import us.dot.its.jpo.asn.j2735.r2024.SPAT.SPAT;
-import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties.MecDepositMetrics;
-import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
+import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties.DepositorProperties;
-import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties.EtxMqttBrokerProfile;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties.MqttBrokerDepositors;
-import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties.MqttBrokers;
+import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties.MqttBrokerProfile;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties.MqttDepositorProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties.SpatIntersectionFilterProperties;
+import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxUtil;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientSubType;
@@ -107,7 +108,6 @@ class SpatMqttDepositorTest {
     when(etxProperties.resolveStaleMessageThresholdMs()).thenReturn(staleMessageThreshold);
     when(etxProperties.isMqttDepositorEnabled(any(), anyString())).thenReturn(true);
     when(etxProperties.passesSpatIntersectionFilter(any(), any(SPAT.class))).thenReturn(true);
-    when(etxProperties.nmiMqttTopicPrecision()).thenReturn(7);
     when(etxProperties.getClientType()).thenReturn(EtxClientType.SOFTWARE);
     when(etxProperties.getClientSubType()).thenReturn(EtxClientSubType.APPLICATION);
 
@@ -308,9 +308,8 @@ class SpatMqttDepositorTest {
     DepositorProperties spatDep = DepositorProperties.builder().mqtt(mqtt).build();
     MqttBrokerDepositors mbd =
         MqttBrokerDepositors.builder().staleMessageThreshold(5000).spat(spatDep).build();
-    EtxMqttBrokerProfile etxProf = EtxMqttBrokerProfile.builder().depositors(mbd).build();
-    MqttBrokers mb = MqttBrokers.builder().etx(etxProf).build();
-    EtxProperties realEtx = EtxProperties.builder().mqttBrokers(mb)
+    MqttBrokerProfile etxProf = MqttBrokerProfile.builder().depositors(mbd).build();
+    EtxProperties realEtx = EtxProperties.builder().mqttBrokers(Map.of("etx", etxProf))
         .clientType(EtxClientType.SOFTWARE).clientSubType(EtxClientSubType.APPLICATION).build();
     SpatMqttDepositor d = new SpatMqttDepositor(mecDepositProperties, realEtx, mqttProperties,
         mqttService, registry, kafkaTemplate);

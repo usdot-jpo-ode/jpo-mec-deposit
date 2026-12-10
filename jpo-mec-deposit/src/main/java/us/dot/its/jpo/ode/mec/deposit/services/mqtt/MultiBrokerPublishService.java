@@ -2,111 +2,86 @@ package us.dot.its.jpo.ode.mec.deposit.services.mqtt;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.function.Predicate;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttFanoutPublishResult;
 
 /**
- * Coordinates multi-broker MQTT fanout publishing with per-target isolation.
- *
- * <p>This service is broker-agnostic. The set of active targets is resolved externally (see
- * {@code MqttBrokerConfiguration#mqttActiveTargets}) and injected here, keeping ETX-specific
- * routing logic out of this class.
+ * Publishes messages to every active provider. A provider that fails doesn't affect the others.
  */
-@Service
 @Slf4j
-public class MultiBrokerPublishService {
-  private final Map<MqttBrokerTarget, BrokerPublisher> publishers = new EnumMap<>(MqttBrokerTarget.class);
-  private final Set<MqttBrokerTarget> activeTargets;
+public class MultiBrokerPublishService implements AutoCloseable {
+  @Getter
+  private final List<BrokerPublisher> publishers;
   private final MeterRegistry meterRegistry;
 
   /**
-   * Creates a broker fanout service.
+   * Creates a fanout service.
    *
-   * @param brokerPublishers all registered broker publisher beans
-   * @param activeTargets    the pre-resolved set of targets that should receive publishes
-   * @param meterRegistry    metrics registry
+   * @param publishers the active providers' publishers
+   * @param meterRegistry metrics registry
    */
-  public MultiBrokerPublishService(List<BrokerPublisher> brokerPublishers,
-      Set<MqttBrokerTarget> activeTargets, MeterRegistry meterRegistry) {
-    for (BrokerPublisher publisher : brokerPublishers) {
-      publishers.put(publisher.target(), publisher);
-    }
-    this.activeTargets = activeTargets;
+  public MultiBrokerPublishService(List<BrokerPublisher> publishers, MeterRegistry meterRegistry) {
+    this.publishers = List.copyOf(publishers);
     this.meterRegistry = meterRegistry;
   }
 
   /**
-   * Publishes each configured broker payload with per-target isolation.
+   * Publishes a message to each active provider that wants it.
    *
-   * @return brokers that published successfully and the union of topics written to those brokers
+   * @param wanted accepts the keys of the providers to publish to
+   * @throws MqttFanoutException if publishing fails and there is only one active provider
    */
-  public MqttFanoutPublishResult publish(Map<MqttBrokerTarget, BrokerPublishPayload> payloads,
+  public MqttFanoutPublishResult publish(DepositMessage message, Predicate<String> wanted,
       boolean retain) {
-    LinkedHashSet<String> successfulBrokers = new LinkedHashSet<>();
-    LinkedHashSet<String> publishedTopics = new LinkedHashSet<>();
-    for (MqttBrokerTarget target : activeTargets) {
-      BrokerPublishPayload payload = payloads.get(target);
-      if (payload == null || payload.getTopics() == null || payload.getTopics().isEmpty()) {
-        continue;
-      }
-      BrokerPublisher publisher = publishers.get(target);
-      if (publisher == null) {
+    Set<String> successful = new LinkedHashSet<>();
+    Set<String> published = new LinkedHashSet<>();
+    Set<String> attempted = new LinkedHashSet<>();
+    for (BrokerPublisher publisher : publishers) {
+      String provider = publisher.provider();
+      if (!wanted.test(provider)) {
         continue;
       }
       try {
-        publisher.publish(payload, retain);
-        counter("success", target).increment();
-        successfulBrokers.add(target.name());
-        publishedTopics.addAll(payload.getTopics());
+        Optional<BrokerPublishPayload> payload = publisher.prepare(message);
+        if (payload.isEmpty() || payload.get().topics().isEmpty()) {
+          continue;
+        }
+        attempted.addAll(payload.get().topics());
+        publisher.publish(payload.get(), retain);
+        counter("success", provider).increment();
+        successful.add(provider.toUpperCase(Locale.ROOT));
+        published.addAll(payload.get().topics());
       } catch (Exception e) {
-        counter("failure", target).increment();
-        log.error("MQTT publish failed for broker target {} with {} topics: {}", target,
-            payload.getTopics().size(), e.getMessage(), e);
-        if (activeTargets.size() == 1) {
-          throw e;
+        counter("failure", provider).increment();
+        log.error("MQTT publish failed for provider {}: {}", provider, e.getMessage(), e);
+        if (publishers.size() == 1) {
+          throw new MqttFanoutException(attempted, e);
         }
       }
     }
-    return new MqttFanoutPublishResult(successfulBrokers, publishedTopics);
+    return new MqttFanoutPublishResult(successful, published.isEmpty() ? attempted : published);
   }
 
-  /**
-   * Returns whether target is active for publishing.
-   */
-  public boolean isTargetActive(MqttBrokerTarget target) {
-    return activeTargets.contains(target);
+  /** Whether any active provider is accepted by {@code wanted}. */
+  public boolean anyProvider(Predicate<String> wanted) {
+    return publishers.stream().map(BrokerPublisher::provider).anyMatch(wanted);
   }
 
-  /**
-   * Union of all topic strings in the payload map (for metrics when no publish succeeded but
-   * topics were computed).
-   */
-  public static Set<String> unionPayloadTopics(Map<MqttBrokerTarget, BrokerPublishPayload> payloads) {
-    if (payloads == null || payloads.isEmpty()) {
-      return Set.of();
-    }
-    return payloads.values().stream()
-        .filter(Objects::nonNull)
-        .map(BrokerPublishPayload::getTopics)
-        .filter(Objects::nonNull)
-        .flatMap(Set::stream)
-        .collect(Collectors.toCollection(LinkedHashSet::new));
+  @Override
+  public void close() {
+    publishers.forEach(BrokerPublisher::close);
   }
 
-  private Counter counter(String outcome, MqttBrokerTarget target) {
-    return Counter.builder("mec-deposit.mqtt.publish")
-        .tag("broker", target.name().toLowerCase())
-        .tag("outcome", outcome)
-        .register(meterRegistry);
+  private Counter counter(String outcome, String provider) {
+    return Counter.builder("mec-deposit.mqtt.publish").tag("broker", provider)
+        .tag("outcome", outcome).register(meterRegistry);
   }
 }
