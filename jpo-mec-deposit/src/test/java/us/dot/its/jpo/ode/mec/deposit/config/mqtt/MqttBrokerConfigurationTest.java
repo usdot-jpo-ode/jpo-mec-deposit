@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,21 @@ import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
 
 class MqttBrokerConfigurationTest {
 
+  private static LoadedProvider provider(String key, String version) {
+    return new LoadedProvider(key, "tcp://h:1883", null, null, Map.of(), version);
+  }
+
+  @Test
+  void mqttVersionComesFromTheApi() {
+    assertTrue(MqttBrokerConfiguration.usesMqttV5(provider("nmi", "V5")));
+    assertFalse(MqttBrokerConfiguration.usesMqttV5(provider("av", "V3_1_1")));
+  }
+
+  @Test
+  void providersWithoutAVersionUseMqtt311() {
+    assertFalse(MqttBrokerConfiguration.usesMqttV5(provider("av", null)));
+  }
+
   @Test
   void beanFactoriesReturnPropertiesInstances() {
     MqttBrokerConfiguration config = new MqttBrokerConfiguration();
@@ -54,11 +70,11 @@ class MqttBrokerConfigurationTest {
   void multiBrokerPublishServiceWiresEtxProvidersAndMbAndSkipsInvalidUri() {
     ProviderRegistry registry = mock(ProviderRegistry.class);
     LoadedProvider etx = new LoadedProvider(
-        LoadedProvider.ETX, "tcp://localhost:1883", null, null, Map.of());
+        LoadedProvider.ETX, "tcp://localhost:1883", null, null, Map.of(), null);
     LoadedProvider good = new LoadedProvider(
-        "av", "tcp://127.0.0.1:1", "user", "pass", Map.of());
+        "av", "tcp://127.0.0.1:1", "user", "pass", Map.of(), "V5");
     LoadedProvider bad = new LoadedProvider(
-        "broken", "not-a-valid-uri", null, null, Map.of());
+        "broken", "not-a-valid-uri", null, null, Map.of(), null);
     LoadedProvider apiMb = mock(LoadedProvider.class);
     when(apiMb.key()).thenReturn("mb");
     when(registry.getProviders()).thenReturn(List.of(etx, good, bad, apiMb));

@@ -18,7 +18,6 @@ mec-deposit:
   mqtt:
     providers: ${MQTT_PROVIDERS:}
     client-id-prefix: ${MQTT_CLIENT_ID_PREFIX:jpo-mec-deposit}
-    qos: ${MQTT_QOS:0}
     publish-rate: ${MQTT_PUBLISH_RATE:100}
     circuit-breaker-failure-threshold: ${MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD:10}
   etx:
