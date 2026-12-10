@@ -195,6 +195,26 @@ When `ETX_MQTT_MESSAGE_FORMAT` is `j2735_gr`, ETX receives a `GeoRoutedMsg` prot
 
 See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER_GROUP_ID` and `MQTT_CLIENT_ID_PREFIX` for each deployment.
 
+#### Retained TIMs
+
+A TIM is retained, so that subscribers that connect later still get it, only if all of these hold:
+
+1. The provider uses MQTT 5 (its `version` in the API is `V5`). Retained messages need its message expiry.
+2. The provider's TIM publish topic in the API has `retain: true`.
+3. The message asks for it: every TIM from `topic.OdeTimJson`, and geohash messages whose `retain` field is set.
+
+A retained TIM expires when its last data frame ends (`startYear`, `startTime` and `durationTime`), or at a geohash message's `expiresAt`, at most after the topic's `messageExpirySeconds`, which the API requires on retained topics.
+
+A TIM that ends the TIM instead is published without retain, then an empty retained message clears its topics:
+- every data frame has a `durationTime` of 0;
+- or every data frame has already ended.
+
+A geohash message with `retain` whose `expiresAt` has passed only clears its topic. The kafka-producer clears a removed deployment this way, sending its message with `expiresAt` 0.
+
+The kafka-producer sends retained geohash messages when their deployment changes and again every `KAFKA_PRODUCER_RETAIN_REFRESH_INTERVAL` (default 5 minutes), not every second. Set the topic's `messageExpirySeconds` well above that interval, or a TIM with no end time expires between sends.
+
+Give each TIM its own retained topic by ending the publish topic with a level named `packetId`, for example `TIM/unsigned/J2735/@/packetId`. mec-deposit replaces it with the TIM's packet ID in upper-case hex, read from the UPER bytes, or with `none` if the TIM has none or is signed (IEEE 1609.2), so signed TIMs in a cell share one retained topic. Subscribers use `TIM/unsigned/J2735/@/+`. Without that level, each geohash cell holds one retained TIM: the latest. ETX never gets retained messages.
+
 #### Monitoring
 
 | Metric | Meaning |
@@ -203,6 +223,8 @@ See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER
 | `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `queue_full`, `error` or `refused` (by an MQTT 5 broker) |
 | `mec-deposit.provider.mqtt.skipped{provider,message.type}` | No usable topic or payload format |
 | `mec-deposit.provider.mqtt.format.mismatch{provider,message.type}` | Sent, but signed when it should be unsigned or the reverse |
+| `mec-deposit.provider.mqtt.retained{provider}` | Messages sent retained |
+| `mec-deposit.provider.mqtt.cleared{provider,reason}` | Retained messages cleared: `cancelled`, `expired` or `requested` (by the kafka-producer) |
 
 Messages on `METRICS_KAFKA_TOPIC` have `success: true` if the message was sent to at least one provider, and `mqttBrokerTargets` lists which. Otherwise `errorMessage` gives the reason. A message the broker refuses, for example because the account may not publish to the topic, still counts as sent. MQTT 5 brokers (a provider whose `version` in the API is `V5`) report refusals if the topic's QoS is 1 or 2: the first for each top topic level is logged, and all are counted as `refused`.
 

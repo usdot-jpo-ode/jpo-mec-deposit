@@ -31,6 +31,16 @@ class ProviderTopicBuilderTest {
   }
 
   @Test
+  void packetIdLevelBecomesThePacketId() {
+    MessageTopic tim =
+        new MessageTopic("TIM", "TIM/unsigned/J2735/@/packetId", "UNSIGNED_UPER", "BINARY", null);
+    assertEquals(Optional.of("TIM/unsigned/J2735/d/q/c/j/r/6/19F9EE184339CF03E4"),
+        ProviderTopicBuilder.build(tim, MessageTarget.in("dqcjr6"), "19F9EE184339CF03E4"));
+    assertEquals(Optional.of("TIM/unsigned/J2735/d/q/c/j/r/6/none"),
+        ProviderTopicBuilder.build(tim, MessageTarget.in("dqcjr6")));
+  }
+
+  @Test
   void nmiTopicFromGeohash() {
     assertEquals(Optional.of("v1/g32/9/x/j/7/k/u/k/31"),
         build("v1/g32/@/31", new Geohash("@", 7), MessageTarget.in("9xj7kukzz")));

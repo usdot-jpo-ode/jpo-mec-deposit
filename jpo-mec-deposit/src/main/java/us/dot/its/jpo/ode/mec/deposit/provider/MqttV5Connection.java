@@ -12,6 +12,7 @@ import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
 import org.eclipse.paho.mqttv5.common.MqttException;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
+import org.springframework.lang.Nullable;
 import org.springframework.util.StringUtils;
 
 /** MQTT 5 connection. */
@@ -65,10 +66,18 @@ final class MqttV5Connection implements MqttConnection {
   }
 
   @Override
-  public void publish(String topic, byte[] payload, int qos, boolean retain)
-      throws MqttConnectionException {
+  public void publish(String topic, byte[] payload, int qos, boolean retain,
+      @Nullable Long expirySeconds) throws MqttConnectionException {
+    MqttMessage message = new MqttMessage(payload);
+    message.setQos(qos);
+    message.setRetained(retain);
+    if (expirySeconds != null) {
+      MqttProperties properties = new MqttProperties();
+      properties.setMessageExpiryInterval(expirySeconds);
+      message.setProperties(properties);
+    }
     try {
-      client.publish(topic, payload, qos, retain, null, deliveryListener);
+      client.publish(topic, message, null, deliveryListener);
     } catch (MqttException e) {
       throw e.getReasonCode() == MqttClientException.REASON_CODE_MAX_INFLIGHT
           ? new QueueFullException(e) : new MqttConnectionException(e);

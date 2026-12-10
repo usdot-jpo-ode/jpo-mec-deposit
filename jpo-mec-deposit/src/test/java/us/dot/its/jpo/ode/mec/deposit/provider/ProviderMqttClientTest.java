@@ -125,6 +125,24 @@ class ProviderMqttClientTest {
   }
 
   @Test
+  void sendsRetainedMessagesWithExpiryOverMqtt5() throws Exception {
+    var settings = ProviderMqttClient.Settings.builder().provider("av").clientId("test-av")
+        .qos(0).publishRate(100).circuitBreakerFailureThreshold(1).mqttV5(true);
+    try (FakeBroker broker = new FakeBroker(5); ProviderMqttClient client = new ProviderMqttClient(
+        settings.brokerUri("tcp://localhost:" + broker.port()).build(), registry)) {
+      broker.next(1);
+      await(client::isConnected);
+      client.publish("a/b", new byte[] {9}, 1, true, 120L);
+      byte[] publish = broker.next(3);
+      // Retain flag, then topic, packet ID, and properties: message expiry (2) = 120.
+      assertEquals(1, broker.lastFlags() & 1);
+      assertArrayEquals(new byte[] {0, 3, 'a', '/', 'b'}, Arrays.copyOf(publish, 5));
+      assertArrayEquals(new byte[] {5, 2, 0, 0, 0, 120, 9},
+          Arrays.copyOfRange(publish, 7, publish.length));
+    }
+  }
+
+  @Test
   void dropsMessagesOverTheRateLimit() throws Exception {
     try (FakeBroker broker = new FakeBroker();
         ProviderMqttClient client = client(broker.port(), 1)) {
@@ -135,6 +153,18 @@ class ProviderMqttClientTest {
       }
       assertEquals(notSent, dropped("rate_limit"));
       assertTrue(dropped("rate_limit") >= 18);
+    }
+  }
+
+  @Test
+  void clearingARetainedMessageIsNotRateLimited() throws Exception {
+    try (FakeBroker broker = new FakeBroker();
+        ProviderMqttClient client = client(broker.port(), 1)) {
+      await(client::isConnected);
+      for (int i = 0; i < 5; i++) {
+        client.publish("a/b", new byte[0], 0, true, null);
+      }
+      assertEquals(0, dropped("rate_limit"));
     }
   }
 
@@ -169,6 +199,7 @@ class ProviderMqttClientTest {
     private final ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("localhost"));
     private final BlockingQueue<byte[]> packets = new LinkedBlockingQueue<>();
     private final int version;
+    private volatile int lastFlags;
     private final int receiveMaximum;
 
     FakeBroker() throws IOException {
@@ -189,6 +220,11 @@ class ProviderMqttClientTest {
       thread.start();
     }
 
+    /** The flags of the last packet received: for PUBLISH, DUP, QoS and RETAIN. */
+    int lastFlags() {
+      return lastFlags;
+    }
+
     int port() {
       return server.getLocalPort();
     }
@@ -204,7 +240,9 @@ class ProviderMqttClientTest {
       try (Socket socket = server.accept()) {
         DataInputStream in = new DataInputStream(socket.getInputStream());
         while (true) {
-          int type = in.readUnsignedByte() >> 4;
+          int header = in.readUnsignedByte();
+          int type = header >> 4;
+          lastFlags = header & 0x0F;
           byte[] body = new byte[in.readUnsignedByte()];
           in.readFully(body);
           byte[] packet = new byte[body.length + 1];

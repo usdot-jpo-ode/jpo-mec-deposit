@@ -17,8 +17,16 @@ import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
  * @param longitude see {@code latitude}
  * @param targets what the topics are built from; unused for ETX
  * @param etxTopics builds the ETX topics, which the API doesn't provide
+ * @param retention whether to retain the message, or clear a retained one
  */
 public record DepositMessage(EtxMessageType type, byte[] message, Instant depositedAt,
     @Nullable Double latitude, @Nullable Double longitude, List<MessageTarget> targets,
-    Supplier<Set<String>> etxTopics) {
+    Supplier<Set<String>> etxTopics, Retention retention) {
+
+  /** A message that isn't retained. */
+  public DepositMessage(EtxMessageType type, byte[] message, Instant depositedAt,
+      @Nullable Double latitude, @Nullable Double longitude, List<MessageTarget> targets,
+      Supplier<Set<String>> etxTopics) {
+    this(type, message, depositedAt, latitude, longitude, targets, etxTopics, Retention.NONE);
+  }
 }

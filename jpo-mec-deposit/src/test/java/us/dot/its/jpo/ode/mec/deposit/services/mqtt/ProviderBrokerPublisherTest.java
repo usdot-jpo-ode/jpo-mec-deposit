@@ -2,17 +2,26 @@ package us.dot.its.jpo.ode.mec.deposit.services.mqtt;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.AdditionalMatchers.aryEq;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
@@ -51,20 +60,98 @@ class ProviderBrokerPublisherTest {
     assertEquals(Set.of("MAP/DDOT/9/x", "MAP/DDOT/d/p"), payload.topics());
     assertArrayEquals(UNSIGNED, payload.payload());
 
-    publisher.publish(payload, false);
-    verify(client).publish("MAP/DDOT/9/x", UNSIGNED, null, false);
-    verify(client).publish("MAP/DDOT/d/p", UNSIGNED, null, false);
+    publisher.publish(payload);
+    verify(client).publish("MAP/DDOT/9/x", UNSIGNED, null, false, null);
+    verify(client).publish("MAP/DDOT/d/p", UNSIGNED, null, false, null);
   }
 
   @Test
   void publishesWithTheTopicsQos() {
     ProviderBrokerPublisher publisher = new ProviderBrokerPublisher("av",
-        Map.of("MAP", new MessageTopic("MAP", "MAP/@", "UNSIGNED_UPER", "BINARY", null, 1)),
+        Map.of("MAP", new MessageTopic("MAP", "MAP/@", "UNSIGNED_UPER", "BINARY", null, 1, null, null)),
         client, registry);
     BrokerPublishPayload payload =
         publisher.prepare(message(EtxMessageType.MAP, MessageTarget.in("9"))).orElseThrow();
-    publisher.publish(payload, false);
-    verify(client).publish("MAP/9", UNSIGNED, 1, false);
+    publisher.publish(payload);
+    verify(client).publish("MAP/9", UNSIGNED, 1, false, null);
+  }
+
+  private ProviderBrokerPublisher retainingPublisher(boolean retain, boolean mqttV5) {
+    when(client.isMqttV5()).thenReturn(mqttV5);
+    return new ProviderBrokerPublisher("av", Map.of("TIM", new MessageTopic("TIM",
+        "TIM/unsigned/J2735/@", "UNSIGNED_UPER", "BINARY", null, 1, retain, 600L)), client,
+        registry);
+  }
+
+  private static DepositMessage tim(Retention retention) {
+    return new DepositMessage(EtxMessageType.TIM, UNSIGNED, Instant.now(), null, null,
+        List.of(MessageTarget.in("9x")), Set::of, retention);
+  }
+
+  @Test
+  void retainsWithExpiryCappedByTheTopic() {
+    ProviderBrokerPublisher publisher = retainingPublisher(true, true);
+    publisher.publish(publisher.prepare(tim(Retention.retain(120L))).orElseThrow());
+    publisher.publish(publisher.prepare(tim(Retention.retain(null))).orElseThrow());
+    verify(client).publish("TIM/unsigned/J2735/9/x", UNSIGNED, 1, true, 120L);
+    verify(client).publish("TIM/unsigned/J2735/9/x", UNSIGNED, 1, true, 600L);
+    assertEquals(2, count("retained"));
+  }
+
+  @Test
+  void notRetainedUnlessTheTopicAllowsItOnMqtt5() {
+    for (ProviderBrokerPublisher publisher : List.of(retainingPublisher(false, true),
+        retainingPublisher(true, false))) {
+      BrokerPublishPayload payload = publisher.prepare(tim(Retention.retain(120L))).orElseThrow();
+      assertFalse(payload.retain());
+      assertNull(payload.expirySeconds());
+      assertTrue(publisher.prepare(tim(Retention.clear("requested"))).isEmpty());
+    }
+    // A message that doesn't ask to be retained isn't.
+    assertFalse(retainingPublisher(true, true).prepare(tim(Retention.NONE)).orElseThrow()
+        .retain());
+  }
+
+  @Test
+  void cancellationIsPublishedThenClearsTheRetainedMessage() {
+    ProviderBrokerPublisher publisher = retainingPublisher(true, true);
+    publisher.publish(publisher.prepare(tim(Retention.cancel("cancelled"))).orElseThrow());
+    InOrder order = inOrder(client);
+    order.verify(client).publish("TIM/unsigned/J2735/9/x", UNSIGNED, 1, false, null);
+    order.verify(client).publish(eq("TIM/unsigned/J2735/9/x"), aryEq(new byte[0]), eq(1),
+        eq(true), isNull());
+    assertEquals(1, registry.get("mec-deposit.provider.mqtt.cleared").tag("reason", "cancelled")
+        .counter().count());
+  }
+
+  @Test
+  void clearPublishesOnlyAnEmptyRetainedMessage() {
+    ProviderBrokerPublisher publisher = retainingPublisher(true, true);
+    BrokerPublishPayload payload =
+        publisher.prepare(tim(Retention.clear("requested"))).orElseThrow();
+    assertEquals(0, payload.payload().length);
+    publisher.publish(payload);
+    verify(client).publish(eq("TIM/unsigned/J2735/9/x"), aryEq(new byte[0]), eq(1), eq(true),
+        isNull());
+    assertEquals(1, registry.get("mec-deposit.provider.mqtt.cleared").tag("reason", "requested")
+        .counter().count());
+  }
+
+  @Test
+  void eachTimGetsItsOwnTopicFromItsPacketId() {
+    when(client.isMqttV5()).thenReturn(true);
+    ProviderBrokerPublisher publisher = new ProviderBrokerPublisher("av", Map.of("TIM",
+        new MessageTopic("TIM", "TIM/unsigned/J2735/@/packetId", "UNSIGNED_UPER", "BINARY", null,
+            1, true, 600L)), client, registry);
+    byte[] tim = HexFormat.of().parseHex("001f0b" + "200" + "0102030405060708FF" + "0");
+    DepositMessage message = new DepositMessage(EtxMessageType.TIM, tim, Instant.now(), null,
+        null, List.of(MessageTarget.in("9x")), Set::of, Retention.retain(60L));
+    assertEquals(Set.of("TIM/unsigned/J2735/9/x/0102030405060708FF"),
+        publisher.prepare(message).orElseThrow().topics());
+    assertEquals(Set.of("TIM/unsigned/J2735/9/x/0102030405060708FF"),
+        publisher.prepare(new DepositMessage(EtxMessageType.TIM, tim, Instant.now(), null, null,
+            List.of(MessageTarget.in("9x")), Set::of, Retention.clear("requested")))
+            .orElseThrow().topics());
   }
 
   @Test

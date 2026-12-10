@@ -96,16 +96,18 @@ public class ProviderMqttClient implements AutoCloseable {
    * @throws MessageNotSentException if the message was dropped
    */
   public void publish(String topic, byte[] payload, boolean retain) {
-    publish(topic, payload, null, retain);
+    publish(topic, payload, null, retain, null);
   }
 
   /**
    * Hands a message to the connection for sending; see {@link #publish(String, byte[], boolean)}.
    *
    * @param qos QoS to publish with; null for the provider's default
+   * @param expirySeconds MQTT 5 message expiry; null for none. Ignored by MQTT 3.1.1.
    * @throws MessageNotSentException if the message was dropped
    */
-  public void publish(String topic, byte[] payload, @Nullable Integer qos, boolean retain) {
+  public void publish(String topic, byte[] payload, @Nullable Integer qos, boolean retain,
+      @Nullable Long expirySeconds) {
     if (circuitOpen && System.nanoTime() - circuitRetryAtNanos < 0) {
       throw dropped("circuit_open");
     }
@@ -113,14 +115,19 @@ public class ProviderMqttClient implements AutoCloseable {
       recordFailure();
       throw dropped("disconnected");
     }
-    if (availableTokens.getAndUpdate(current -> current > 0 ? current - 1 : 0) == 0) {
+    // Clearing a retained message is exempt: if it were dropped, a cancelled TIM would stay
+    // retained until it expires.
+    boolean clearsRetained = retain && payload.length == 0;
+    if (!clearsRetained
+        && availableTokens.getAndUpdate(current -> current > 0 ? current - 1 : 0) == 0) {
       throw dropped("rate_limit");
     }
     if (connection.pendingCount() >= MAX_PENDING) {
       throw dropped("queue_full");
     }
     try {
-      connection.publish(topic, payload, qos == null ? settings.qos() : qos, retain);
+      connection.publish(topic, payload, qos == null ? settings.qos() : qos, retain,
+          expirySeconds);
     } catch (QueueFullException e) {
       // The connection works, so this doesn't count toward pausing.
       throw dropped("queue_full");
@@ -134,6 +141,11 @@ public class ProviderMqttClient implements AutoCloseable {
 
   public boolean isConnected() {
     return connection.isConnected();
+  }
+
+  /** Whether the client uses MQTT 5, which retained messages need for their expiry. */
+  public boolean isMqttV5() {
+    return settings.mqttV5();
   }
 
   /** Sends what is waiting, then disconnects. */
