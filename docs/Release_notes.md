@@ -13,11 +13,13 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 - **Only topics listed in the API are published**: other message types are skipped. This can stop NMI MAP, SPAT, TIM and SDSM, so check its topics before upgrading.
 - **ETX registration and connection** use the v3 endpoints.
 - **Metrics**: `mec-deposit.{nmi,av,mb}.mqtt.circuit.skipped` are replaced by `mec-deposit.provider.mqtt.dropped{provider,reason="circuit_open"}`.
+- **MQTT 5**: each provider connects with the MQTT version the API gives it (`V5` or `V3_1_1`). Providers without one use 3.1.1.
+- **QoS for each topic** comes from the API's message topics (0 if unset).
 - **Deposit metrics** report success, and list a provider, only if the message was sent. Messages that were rate limited or had no connection used to count as sent.
 
 ### **Upgrade guide**
 
-1. Use a v2x-app-api deployment that has the v3 provider endpoints.
+1. Use a v2x-app-api deployment that has the v3 provider endpoints and migration 011, which serves each provider's MQTT version.
 2. In the API, enable each provider and check that its ACL rules and message topics list the message types to publish. Only BSM and PSM are listed by default. Providers that sign in with a username and password also need their credentials stored.
 3. Give the `ETX_PARTNER_API_USERNAME` account the `DEPOSITOR` role.
 4. Update the environment, then deploy 3.0.0:
@@ -27,7 +29,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 | `ETX_ENABLED`, `NMI_MQTT_ENABLED`, `AV_MQTT_ENABLED`, `ETX_MQTT_BROKER_TYPE`, `ETX_MQTT_MULTI_BROKER_ENABLED`, `ETX_MQTT_MULTI_BROKER_TARGETS` | `MQTT_PROVIDERS`, e.g. `etx,nmi,av` |
 | `NMI_MQTT_BROKER_URI`, `AV_MQTT_BROKER_URI`, `NMI_MQTT_PRECISION`, `AV_MQTT_PRECISION` | The provider's settings in the API |
 | `NMI_MQTT_CLIENT_ID`, `AV_MQTT_CLIENT_ID` | `MQTT_CLIENT_ID_PREFIX` (default `jpo-mec-deposit`, which gives the same IDs as before) |
-| `NMI_MQTT_QOS`, `AV_MQTT_QOS` | `MQTT_QOS` |
+| `NMI_MQTT_QOS`, `AV_MQTT_QOS` | The topic's `qos` in the API |
 | `NMI_MQTT_PUBLISH_RATE`, `AV_MQTT_PUBLISH_RATE` | `MQTT_PUBLISH_RATE` |
 | `NMI_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD`, `AV_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` |
 | `ETX_MQTT_BROKER_URI`, `ETX_MQTT_USE_TLS`, `ETX_MQTT_USE_REGISTRATION` | Nothing; ETX always registers and uses TLS |

@@ -17,8 +17,8 @@ mec-deposit:
   # provider is loaded from the API at startup.
   mqtt:
     providers: ${MQTT_PROVIDERS:}
+    # Use MQTT 5; the rest use 3.1.1
     client-id-prefix: ${MQTT_CLIENT_ID_PREFIX:jpo-mec-deposit}
-    qos: ${MQTT_QOS:0}
     publish-rate: ${MQTT_PUBLISH_RATE:100}
     circuit-breaker-failure-threshold: ${MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD:10}
   etx:

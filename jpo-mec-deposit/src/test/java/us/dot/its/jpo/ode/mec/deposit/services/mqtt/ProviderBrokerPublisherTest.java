@@ -52,8 +52,19 @@ class ProviderBrokerPublisherTest {
     assertArrayEquals(UNSIGNED, payload.payload());
 
     publisher.publish(payload, false);
-    verify(client).publish("MAP/DDOT/9/x", UNSIGNED, false);
-    verify(client).publish("MAP/DDOT/d/p", UNSIGNED, false);
+    verify(client).publish("MAP/DDOT/9/x", UNSIGNED, null, false);
+    verify(client).publish("MAP/DDOT/d/p", UNSIGNED, null, false);
+  }
+
+  @Test
+  void publishesWithTheTopicsQos() {
+    ProviderBrokerPublisher publisher = new ProviderBrokerPublisher("av",
+        Map.of("MAP", new MessageTopic("MAP", "MAP/@", "UNSIGNED_UPER", "BINARY", null, 1)),
+        client, registry);
+    BrokerPublishPayload payload =
+        publisher.prepare(message(EtxMessageType.MAP, MessageTarget.in("9"))).orElseThrow();
+    publisher.publish(payload, false);
+    verify(client).publish("MAP/9", UNSIGNED, 1, false);
   }
 
   @Test

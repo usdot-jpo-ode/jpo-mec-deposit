@@ -46,13 +46,13 @@ class ProviderRegistryTest {
   private static final String AV = """
       {"key":"av","enabled":true,"credentialsPath":"/prd/v3/providers/av/credentials",
        "mqtt":{"connectionSource":"STATIC","host":"av.example","protocol":"tcp","port":8883,
-       "tls":true,"authType":"USERNAME_PASSWORD"}}""";
+       "tls":true,"authType":"USERNAME_PASSWORD","version":"V5"}}""";
   private static final String ETX =
       "{\"key\":\"etx\",\"enabled\":true,\"mqtt\":{\"connectionSource\":\"ETX_CONNECTION\","
           + "\"authType\":\"CLIENT_CERT\"}}";
   private static final String TOPICS = """
       {"provider":"x","publish":[{"messageType":"MAP","messageId":18,"topic":"v1/g32/@/18",
-       "payloadFormat":"SOMETHING_NEW","payloadEncoding":"BINARY"}],
+       "payloadFormat":"SOMETHING_NEW","payloadEncoding":"BINARY","qos":1}],
        "subscribe":[{"messageType":"BSM","topic":"v1/g32/@/20"}]}""";
 
   private static final String RULES = """
@@ -141,11 +141,14 @@ class ProviderRegistryTest {
     assertEquals("ssl://av.example:8883", av.brokerUri());
     assertEquals("u-name", av.username());
     assertEquals("s3cr3t-pw", av.password());
+    assertEquals("V5", av.mqttVersion());
     LoadedProvider nmi = find(registry, "nmi");
     assertEquals("tcp://nmi.example:1883", nmi.brokerUri());
     assertNull(nmi.username());
+    assertNull(nmi.mqttVersion());
     assertEquals(List.of("MAP"), List.copyOf(nmi.publishTopics().keySet()));
     assertEquals("SOMETHING_NEW", nmi.publishTopics().get("MAP").payloadFormat());
+    assertEquals(1, nmi.publishTopics().get("MAP").qos());
     assertEquals(new AclRuleResponse.Geohash("@", 5),
         nmi.publishTopics().get("MAP").geohash());
     assertTrue(find(registry, "etx").isEtx());
