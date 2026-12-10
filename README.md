@@ -170,7 +170,7 @@ Each listed provider's broker, credentials, topics and payload format come from 
 | Topic, payload format and encoding per message type | `GET /prd/v3/providers/{key}/message-topics` |
 | Geohash symbol and precision in topics | `GET /prd/v3/providers/{key}/acl-rules` |
 | Which providers and message types to publish | Environment variables, described below |
-| ETX certificate and broker address | `/prd/v2/registration` and `/prd/v2/connection` |
+| ETX certificate and broker address | `/prd/v3/providers/etx/registration` and `/connection` |
 | ETX topics | Built in code |
 | MB broker (not an API provider) | `MB_MQTT_*` environment variables |
 
