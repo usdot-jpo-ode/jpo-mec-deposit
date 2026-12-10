@@ -12,6 +12,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 - **Each provider gets its own topics, payload encoding and broker sign-in** from the API. This fixes AV, which version 2 sent NMI's topics with no username or password.
 - **Only topics listed in the API are published**: other message types are skipped. This can stop NMI MAP, SPAT, TIM and SDSM, so check its topics before upgrading.
 - **ETX registration and connection** use the v3 endpoints.
+- **Provider status** in `/actuator/health`, which now shows details.
 - **Metrics**: `mec-deposit.{nmi,av,mb}.mqtt.circuit.skipped` are replaced by `mec-deposit.provider.mqtt.dropped{provider,reason="circuit_open"}`.
 - **MQTT 5**: each provider connects with the MQTT version the API gives it (`V5` or `V3_1_1`). Providers without one use 3.1.1.
 - **QoS for each topic** comes from the API's message topics (0 if unset).
