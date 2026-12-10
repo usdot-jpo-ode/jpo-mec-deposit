@@ -121,8 +121,7 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
               null, null, targets, etxTopics),
           provider -> etxProperties.isMqttDepositorEnabled(provider, "tim"), false);
 
-      handleProcessingSuccess(fanout.topics(), odeReceivedAt, depositedAt, asn1Hex,
-          fanout.mqttBrokerTargets());
+      handleResult(fanout, odeReceivedAt, depositedAt, asn1Hex, messageType);
     } catch (Exception e) {
       handleProcessingError(e, null,
           odeReceivedAt != null ? Instant.parse(odeReceivedAt).toEpochMilli() : 0, asn1Hex);

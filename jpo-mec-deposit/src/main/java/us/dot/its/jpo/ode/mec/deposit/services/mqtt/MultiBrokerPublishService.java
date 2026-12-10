@@ -2,9 +2,11 @@ package us.dot.its.jpo.ode.mec.deposit.services.mqtt;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -12,6 +14,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttFanoutPublishResult;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 
 /**
  * Publishes messages to every active provider. A provider that fails doesn't affect the others.
@@ -37,13 +40,15 @@ public class MultiBrokerPublishService implements AutoCloseable {
    * Publishes a message to each active provider that wants it.
    *
    * @param wanted accepts the keys of the providers to publish to
-   * @throws MqttFanoutException if publishing fails and there is only one active provider
+   * @throws MqttFanoutException if publishing fails, other than by dropping the message, and there is
+   *         only one active provider
    */
   public MqttFanoutPublishResult publish(DepositMessage message, Predicate<String> wanted,
       boolean retain) {
     Set<String> successful = new LinkedHashSet<>();
     Set<String> published = new LinkedHashSet<>();
     Set<String> attempted = new LinkedHashSet<>();
+    Map<String, String> failures = new LinkedHashMap<>();
     for (BrokerPublisher publisher : publishers) {
       String provider = publisher.provider();
       if (!wanted.test(provider)) {
@@ -55,19 +60,23 @@ public class MultiBrokerPublishService implements AutoCloseable {
           continue;
         }
         attempted.addAll(payload.get().topics());
-        publisher.publish(payload.get(), retain);
+        published.addAll(publisher.publish(payload.get(), retain));
         counter("success", provider).increment();
         successful.add(provider.toUpperCase(Locale.ROOT));
-        published.addAll(payload.get().topics());
+      } catch (MessageNotSentException e) {
+        counter("failure", provider).increment();
+        failures.put(provider.toUpperCase(Locale.ROOT), e.getMessage());
       } catch (Exception e) {
         counter("failure", provider).increment();
         log.error("MQTT publish failed for provider {}: {}", provider, e.getMessage(), e);
         if (publishers.size() == 1) {
           throw new MqttFanoutException(attempted, e);
         }
+        failures.put(provider.toUpperCase(Locale.ROOT), String.valueOf(e.getMessage()));
       }
     }
-    return new MqttFanoutPublishResult(successful, published.isEmpty() ? attempted : published);
+    return new MqttFanoutPublishResult(successful, published.isEmpty() ? attempted : published,
+        failures);
   }
 
   /** Whether any active provider is accepted by {@code wanted}. */
