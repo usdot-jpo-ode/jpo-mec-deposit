@@ -224,18 +224,29 @@ public class PartnerClient {
     }
 
     try {
-      var request = new AuthTokenRequest(partnerApiProperties.getUsername(),
-          partnerApiProperties.getPassword());
-      HttpHeaders headers = new HttpHeaders();
-      headers.set("Content-Type", "application/json");
-      HttpEntity<AuthTokenRequest> entity = new HttpEntity<>(request, headers);
-
-      return restTemplate.postForObject(partnerApiProperties.getBaseUri() + "/auth/token", entity,
-          AuthToken.class);
+      return requestToken();
     } catch (Exception e) {
       log.error("Failed to obtain auth token", e);
       return null;
     }
+  }
+
+  /**
+   * Signs in to the Partner API, throwing on failure so callers can tell an unreachable API from
+   * rejected credentials.
+   *
+   * @return The authentication token
+   */
+  @Nullable
+  public AuthToken requestToken() {
+    var request = new AuthTokenRequest(partnerApiProperties.getUsername(),
+        partnerApiProperties.getPassword());
+    HttpHeaders headers = new HttpHeaders();
+    headers.set("Content-Type", "application/json");
+    HttpEntity<AuthTokenRequest> entity = new HttpEntity<>(request, headers);
+
+    return restTemplate.postForObject(partnerApiProperties.getBaseUri() + "/auth/token", entity,
+        AuthToken.class);
   }
 
   /**
