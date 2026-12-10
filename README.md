@@ -217,6 +217,8 @@ Give each TIM its own retained topic by ending the publish topic with a level na
 
 #### Monitoring
 
+`/actuator/health` shows whether each provider is connected. It is informational: a disconnected provider doesn't make the service unhealthy.
+
 | Metric | Meaning |
 | --- | --- |
 | `mec-deposit.mqtt.publish{broker,outcome}` | Messages sent to a provider, or not |
