@@ -1,0 +1,151 @@
+package us.dot.its.jpo.ode.mec.deposit.provider;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.Test;
+
+class ProviderMqttClientTest {
+  private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
+  private ProviderMqttClient client(int port, int rate) {
+    return new ProviderMqttClient(ProviderMqttClient.Settings.builder().provider("av")
+        .brokerUri("tcp://localhost:" + port).clientId("test-av").username("user-x")
+        .password("pass-x").publishRate(rate).circuitBreakerFailureThreshold(2).build(), registry);
+  }
+
+  private double dropped(String reason) {
+    Counter counter = registry.find("mec-deposit.provider.mqtt.dropped").tag("provider", "av")
+        .tag("reason", reason).counter();
+    return counter == null ? 0 : counter.count();
+  }
+
+  private static void await(BooleanSupplier condition) throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (!condition.getAsBoolean()) {
+      assertTrue(System.nanoTime() < deadline, "timed out");
+      Thread.sleep(10);
+    }
+  }
+
+  @Test
+  void signsInAndPublishes() throws Exception {
+    try (FakeBroker broker = new FakeBroker();
+        ProviderMqttClient client = client(broker.port(), 100)) {
+      byte[] connect = broker.next(1);
+      String connectText = new String(connect, StandardCharsets.ISO_8859_1);
+      assertTrue(connectText.contains("test-av"));
+      assertTrue(connectText.contains("user-x"));
+      assertTrue(connectText.contains("pass-x"));
+      await(client::isConnected);
+
+      client.publish("a/b", new byte[] {1, 2}, false);
+      assertArrayEquals(new byte[] {0, 3, 'a', '/', 'b', 1, 2}, broker.next(3));
+    }
+  }
+
+  @Test
+  void dropsMessagesOverTheRateLimit() throws Exception {
+    try (FakeBroker broker = new FakeBroker();
+        ProviderMqttClient client = client(broker.port(), 1)) {
+      await(client::isConnected);
+      for (int i = 0; i < 20; i++) {
+        client.publish("a", new byte[] {1}, false);
+      }
+      assertTrue(dropped("rate_limit") >= 18);
+    }
+  }
+
+  @Test
+  void pausesAfterRepeatedFailures() throws Exception {
+    int unusedPort;
+    try (ServerSocket socket = new ServerSocket(0)) {
+      unusedPort = socket.getLocalPort();
+    }
+    try (ProviderMqttClient client = client(unusedPort, 100)) {
+      client.publish("a", new byte[] {1}, false);
+      client.publish("a", new byte[] {1}, false);
+      await(() -> dropped("disconnected") == 2);
+      await(() -> {
+        client.publish("a", new byte[] {1}, false);
+        return dropped("circuit_open") > 0;
+      });
+      assertFalse(client.isConnected());
+    }
+  }
+
+  @Test
+  void invalidUriIsReportedWithoutCredentials() {
+    var settings = ProviderMqttClient.Settings.builder().provider("av").brokerUri("bad://x")
+        .clientId("c").username("user-x").password("pass-x").build();
+    var e = assertThrows(IllegalStateException.class,
+        () -> new ProviderMqttClient(settings, registry));
+    assertEquals("Cannot create the MQTT client for provider av", e.getMessage());
+    assertFalse(settings.toString().contains("-x"));
+  }
+
+  /** Accepts connections and records the body of each packet by type. */
+  private static final class FakeBroker implements AutoCloseable {
+    private final ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("localhost"));
+    private final BlockingQueue<byte[]> packets = new LinkedBlockingQueue<>();
+
+    FakeBroker() throws IOException {
+      Thread thread = new Thread(this::serve);
+      thread.setDaemon(true);
+      thread.start();
+    }
+
+    int port() {
+      return server.getLocalPort();
+    }
+
+    byte[] next(int type) throws InterruptedException {
+      byte[] packet = packets.poll(10, TimeUnit.SECONDS);
+      assertNotNull(packet);
+      assertEquals(type, packet[0]);
+      return Arrays.copyOfRange(packet, 1, packet.length);
+    }
+
+    private void serve() {
+      try (Socket socket = server.accept()) {
+        DataInputStream in = new DataInputStream(socket.getInputStream());
+        while (true) {
+          int type = in.readUnsignedByte() >> 4;
+          byte[] body = new byte[in.readUnsignedByte()];
+          in.readFully(body);
+          byte[] packet = new byte[body.length + 1];
+          packet[0] = (byte) type;
+          System.arraycopy(body, 0, packet, 1, body.length);
+          packets.add(packet);
+          if (type == 1) {
+            socket.getOutputStream().write(new byte[] {0x20, 2, 0, 0});
+          }
+        }
+      } catch (IOException e) {
+        // Client disconnected.
+      }
+    }
+
+    @Override
+    public void close() throws IOException {
+      server.close();
+    }
+  }
+}
