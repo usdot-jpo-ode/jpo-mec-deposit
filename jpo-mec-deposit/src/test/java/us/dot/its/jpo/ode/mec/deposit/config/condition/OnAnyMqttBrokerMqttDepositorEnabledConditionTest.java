@@ -1,11 +1,13 @@
 package us.dot.its.jpo.ode.mec.deposit.config.condition;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -55,5 +57,20 @@ class OnAnyMqttBrokerMqttDepositorEnabledConditionTest {
     setAll("false");
     set(profile, "true");
     assertTrue(matches());
+  }
+
+  @Test
+  void matchesWhenAProviderWithoutAFixedProfileEnablesIt() {
+    setAll("false");
+    set("brand-new", "true");
+    assertTrue(matches());
+  }
+
+  @Test
+  void profilesAreTheDefaultAndEveryConfiguredProvider() {
+    set("etx", "false");
+    set("brand-new", "true");
+    assertEquals(Set.of("default", "etx", "brand-new"),
+        OnAnyMqttBrokerMqttDepositorEnabledCondition.profiles(environment));
   }
 }
