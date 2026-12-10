@@ -45,6 +45,16 @@ class ProviderMqttClientTest {
     }
   }
 
+  /** The reason a message was dropped, or null if it was sent. */
+  private static String publishFails(ProviderMqttClient client) {
+    try {
+      client.publish("a", new byte[] {1}, false);
+      return null;
+    } catch (MessageNotSentException e) {
+      return e.getMessage();
+    }
+  }
+
   @Test
   void signsInAndPublishes() throws Exception {
     try (FakeBroker broker = new FakeBroker();
@@ -66,9 +76,11 @@ class ProviderMqttClientTest {
     try (FakeBroker broker = new FakeBroker();
         ProviderMqttClient client = client(broker.port(), 1)) {
       await(client::isConnected);
+      int notSent = 0;
       for (int i = 0; i < 20; i++) {
-        client.publish("a", new byte[] {1}, false);
+        notSent += publishFails(client) == null ? 0 : 1;
       }
+      assertEquals(notSent, dropped("rate_limit"));
       assertTrue(dropped("rate_limit") >= 18);
     }
   }
@@ -80,13 +92,11 @@ class ProviderMqttClientTest {
       unusedPort = socket.getLocalPort();
     }
     try (ProviderMqttClient client = client(unusedPort, 100)) {
-      client.publish("a", new byte[] {1}, false);
-      client.publish("a", new byte[] {1}, false);
-      await(() -> dropped("disconnected") == 2);
-      await(() -> {
-        client.publish("a", new byte[] {1}, false);
-        return dropped("circuit_open") > 0;
-      });
+      assertEquals("disconnected", publishFails(client));
+      assertEquals("disconnected", publishFails(client));
+      assertEquals("circuit_open", publishFails(client));
+      assertEquals(2, dropped("disconnected"));
+      assertEquals(1, dropped("circuit_open"));
       assertFalse(client.isConnected());
     }
   }

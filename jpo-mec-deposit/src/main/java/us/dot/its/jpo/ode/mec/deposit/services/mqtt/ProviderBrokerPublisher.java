@@ -83,8 +83,9 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
   }
 
   @Override
-  public void publish(BrokerPublishPayload payload, boolean retain) {
-    payload.topics().forEach(topic -> client.publish(topic, payload.payload(), retain));
+  public Set<String> publish(BrokerPublishPayload payload, boolean retain) {
+    return BrokerPublisher.publishEach(payload.topics(),
+        topic -> client.publish(topic, payload.payload(), retain));
   }
 
   @Override

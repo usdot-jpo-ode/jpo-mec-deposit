@@ -112,8 +112,7 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
           provider -> etxProperties.isMqttDepositorEnabled(provider, "geohash"), false);
       log.debug("Published {} for geohash {} to {}", type, geohash, fanout.topics());
 
-      handleProcessingSuccess(fanout.topics(), depositedInstant.toString(), depositedAt, asn1Hex,
-          fanout.mqttBrokerTargets(), type);
+      handleResult(fanout, depositedInstant.toString(), depositedAt, asn1Hex, type);
     } catch (Exception e) {
       handleProcessingError(e, null, depositedAt.toInstant(ZoneOffset.UTC).toEpochMilli(),
           asn1Hex);
