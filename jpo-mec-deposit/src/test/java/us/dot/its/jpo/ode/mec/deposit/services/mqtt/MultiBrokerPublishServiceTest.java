@@ -1,88 +1,100 @@
 package us.dot.its.jpo.ode.mec.deposit.services.mqtt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttFanoutPublishResult;
 
 class MultiBrokerPublishServiceTest {
+  private static final DepositMessage MESSAGE = new DepositMessage(EtxMessageType.MAP,
+      new byte[] {1}, Instant.now(), null, null, List.of(), Set::of);
 
-  @Test
-  void multiBrokerPublish_shouldIsolateFailuresPerTarget() {
-    BrokerPublisher etxPublisher = mock(BrokerPublisher.class);
-    BrokerPublisher nmiPublisher = mock(BrokerPublisher.class);
-    when(etxPublisher.target()).thenReturn(MqttBrokerTarget.ETX);
-    when(nmiPublisher.target()).thenReturn(MqttBrokerTarget.NMI);
-    doThrow(new RuntimeException("NMI down")).when(nmiPublisher).publish(any(), anyBoolean());
+  private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
-    MultiBrokerPublishService service = new MultiBrokerPublishService(
-        List.of(etxPublisher, nmiPublisher),
-        Set.of(MqttBrokerTarget.ETX, MqttBrokerTarget.NMI),
-        new SimpleMeterRegistry());
+  private static BrokerPublisher publisher(String provider) {
+    BrokerPublisher publisher = mock(BrokerPublisher.class);
+    when(publisher.provider()).thenReturn(provider);
+    when(publisher.prepare(any())).thenReturn(
+        Optional.of(new BrokerPublishPayload(Set.of(provider + "/topic"), new byte[] {1})));
+    return publisher;
+  }
 
-    Map<MqttBrokerTarget, BrokerPublishPayload> payloads = Map.of(
-        MqttBrokerTarget.ETX, BrokerPublishPayload.builder().target(MqttBrokerTarget.ETX)
-            .topics(Set.of("etx/topic")).payload(new byte[] {1}).build(),
-        MqttBrokerTarget.NMI, BrokerPublishPayload.builder().target(MqttBrokerTarget.NMI)
-            .topics(Set.of("nmi/topic")).payload(new byte[] {2}).build());
-
-    MqttFanoutPublishResult result = service.publish(payloads, false);
-    assertEquals(Set.of("ETX"), result.mqttBrokerTargets());
-    assertEquals(Set.of("etx/topic"), result.publishedTopics());
-    verify(etxPublisher).publish(any(), anyBoolean());
-    verify(nmiPublisher).publish(any(), anyBoolean());
+  private MultiBrokerPublishService service(BrokerPublisher... publishers) {
+    return new MultiBrokerPublishService(List.of(publishers), registry);
   }
 
   @Test
-  void singleNmiPublisher_targetsNmi() {
-    BrokerPublisher nmiPublisher = mock(BrokerPublisher.class);
-    when(nmiPublisher.target()).thenReturn(MqttBrokerTarget.NMI);
+  void oneFailureDoesNotAffectTheOthers() {
+    BrokerPublisher etx = publisher("etx");
+    BrokerPublisher nmi = publisher("nmi");
+    BrokerPublisher av = publisher("av");
+    doThrow(new RuntimeException("down")).when(etx).publish(any(), anyBoolean());
+    when(nmi.prepare(any())).thenThrow(new RuntimeException("bad"));
 
-    MultiBrokerPublishService service = new MultiBrokerPublishService(
-        List.of(nmiPublisher),
-        Set.of(MqttBrokerTarget.NMI),
-        new SimpleMeterRegistry());
+    MqttFanoutPublishResult result = service(etx, nmi, av).publish(MESSAGE, p -> true, false);
 
-    assertTrue(service.isTargetActive(MqttBrokerTarget.NMI));
-    Map<MqttBrokerTarget, BrokerPublishPayload> payloads =
-        Map.of(MqttBrokerTarget.NMI, BrokerPublishPayload.builder().target(MqttBrokerTarget.NMI)
-            .topics(Set.of("nmi/topic")).payload(new byte[] {2}).build());
-    MqttFanoutPublishResult result = service.publish(payloads, false);
-    assertEquals(Set.of("NMI"), result.mqttBrokerTargets());
-    assertEquals(Set.of("nmi/topic"), result.publishedTopics());
-    assertEquals(Set.of("nmi/topic"), MultiBrokerPublishService.unionPayloadTopics(payloads));
-    verify(nmiPublisher).publish(any(), anyBoolean());
-  }
-
-  @Test
-  void singleAvPublisher_targetsAv() {
-    BrokerPublisher avPublisher = mock(BrokerPublisher.class);
-    when(avPublisher.target()).thenReturn(MqttBrokerTarget.AV);
-
-    MultiBrokerPublishService service = new MultiBrokerPublishService(
-        List.of(avPublisher),
-        Set.of(MqttBrokerTarget.AV),
-        new SimpleMeterRegistry());
-
-    assertTrue(service.isTargetActive(MqttBrokerTarget.AV));
-    Map<MqttBrokerTarget, BrokerPublishPayload> payloads =
-        Map.of(MqttBrokerTarget.AV, BrokerPublishPayload.builder().target(MqttBrokerTarget.AV)
-            .topics(Set.of("av/topic")).payload(new byte[] {3}).build());
-    MqttFanoutPublishResult result = service.publish(payloads, false);
     assertEquals(Set.of("AV"), result.mqttBrokerTargets());
-    assertEquals(Set.of("av/topic"), result.publishedTopics());
-    verify(avPublisher).publish(any(), anyBoolean());
+    assertEquals(Set.of("av/topic"), result.topics());
+    assertEquals(1, registry.get("mec-deposit.mqtt.publish").tag("broker", "etx")
+        .tag("outcome", "failure").counter().count());
+    assertEquals(1, registry.get("mec-deposit.mqtt.publish").tag("broker", "av")
+        .tag("outcome", "success").counter().count());
+  }
+
+  @Test
+  void onlyProviderFailureIsThrownWithItsTopics() {
+    BrokerPublisher etx = publisher("etx");
+    doThrow(new RuntimeException("down")).when(etx).publish(any(), anyBoolean());
+    var e = assertThrows(MqttFanoutException.class,
+        () -> service(etx).publish(MESSAGE, p -> true, false));
+    assertEquals("down", e.getMessage());
+    assertEquals(Set.of("etx/topic"), e.getTopics());
+  }
+
+  @Test
+  void unwantedProvidersAreSkipped() {
+    BrokerPublisher nmi = publisher("nmi");
+    BrokerPublisher av = publisher("av");
+    MultiBrokerPublishService service = service(nmi, av);
+    service.publish(MESSAGE, "nmi"::equals, false);
+    verify(nmi).publish(any(), anyBoolean());
+    verify(av, never()).publish(any(), anyBoolean());
+    assertTrue(service.anyProvider("nmi"::equals));
+    assertFalse(service.anyProvider("etx"::equals));
+  }
+
+  @Test
+  void providerThatDoesNotTakeTheMessageIsSkipped() {
+    BrokerPublisher av = publisher("av");
+    when(av.prepare(any())).thenReturn(Optional.empty());
+    MqttFanoutPublishResult result = service(av).publish(MESSAGE, p -> true, false);
+    assertTrue(result.mqttBrokerTargets().isEmpty());
+    verify(av, never()).publish(any(), anyBoolean());
+  }
+
+  @Test
+  void closesEveryPublisher() {
+    BrokerPublisher nmi = publisher("nmi");
+    BrokerPublisher av = publisher("av");
+    service(nmi, av).close();
+    verify(nmi).close();
+    verify(av).close();
   }
 }

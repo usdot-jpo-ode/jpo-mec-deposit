@@ -13,8 +13,15 @@ mec-deposit:
   mqtt-signature-validation:
     enabled: ${MQTT_SIGNATURE_VALIDATION_ENABLED:true}
     api-url: ${MQTT_SIGNATURE_VALIDATION_API_URL:http://127.0.0.1:8088/validate}
+  # Providers to publish to, and settings specific to this deployment. Everything else about a
+  # provider is loaded from the API at startup.
+  mqtt:
+    providers: ${MQTT_PROVIDERS:}
+    client-id-prefix: ${MQTT_CLIENT_ID_PREFIX:jpo-mec-deposit}
+    qos: ${MQTT_QOS:0}
+    publish-rate: ${MQTT_PUBLISH_RATE:100}
+    circuit-breaker-failure-threshold: ${MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD:10}
   etx:
-    enabled: ${ETX_ENABLED:false}
     client-type: ${ETX_CLIENT_TYPE}
     client-sub-type: ${ETX_CLIENT_SUB_TYPE}
     partner-api:
@@ -29,6 +36,42 @@ mec-deposit:
       cache-registration: ${ETX_CACHE_REGISTRATION}
       certificate-path: ${ETX_CERT_PATH}
     mqtt-brokers:
+      # Depositor settings for providers that have no section below
+      default:
+        depositors:
+          stale-message-threshold: ${DEPOSITORS_STALE_MESSAGE_THRESHOLD:250}
+          bsm:
+            mqtt:
+              enabled: ${DEPOSITORS_BSM_MQTT_ENABLED:true}
+              kafka-topic: ${DEPOSITORS_BSM_MQTT_KAFKA_TOPIC:topic.OdeBsmJson}
+          psm:
+            mqtt:
+              enabled: ${DEPOSITORS_PSM_MQTT_ENABLED:true}
+              kafka-topic: ${DEPOSITORS_PSM_MQTT_KAFKA_TOPIC:topic.OdePsmJson}
+          spat:
+            mqtt:
+              enabled: ${DEPOSITORS_SPAT_MQTT_ENABLED:true}
+              kafka-topic: ${DEPOSITORS_SPAT_MQTT_KAFKA_TOPIC:topic.OdeSpatJson}
+              intersection-filter:
+                enabled: ${DEPOSITORS_SPAT_INTERSECTION_FILTER_ENABLED:false}
+                allowed-intersection-ids: ${DEPOSITORS_SPAT_ALLOWED_INTERSECTIONS:}
+                blocked-intersection-ids: ${DEPOSITORS_SPAT_BLOCKED_INTERSECTIONS:}
+          tim:
+            mqtt:
+              enabled: ${DEPOSITORS_TIM_MQTT_ENABLED:true}
+              kafka-topic: ${DEPOSITORS_TIM_MQTT_KAFKA_TOPIC:topic.OdeTimJson}
+          map:
+            mqtt:
+              enabled: ${DEPOSITORS_MAP_MQTT_ENABLED:true}
+              kafka-topic: ${DEPOSITORS_MAP_MQTT_KAFKA_TOPIC:topic.OdeMapJson}
+          sdsm:
+            mqtt:
+              enabled: ${DEPOSITORS_SDSM_MQTT_ENABLED:true}
+              kafka-topic: ${DEPOSITORS_SDSM_MQTT_KAFKA_TOPIC:topic.OdeSdsmJson}
+          geohash:
+            mqtt:
+              enabled: ${DEPOSITORS_GEOHASH_MQTT_ENABLED:false}
+              kafka-topic: ${DEPOSITORS_GEOHASH_MQTT_KAFKA_TOPIC:topic.GeoHashRoutedMsg}
       etx:
         mqtt:
           qos: 0
@@ -40,14 +83,8 @@ mec-deposit:
           vendor: ${ETX_MQTT_VENDOR}
           precision: 7
           message-format: ${ETX_MQTT_MESSAGE_FORMAT:j2735}
-          use-tls: ${ETX_MQTT_USE_TLS:true}
-          use-registration: ${ETX_MQTT_USE_REGISTRATION:true}
           require-session-id: ${ETX_MQTT_REQUIRE_SESSION_ID:true}
-          broker-uri: ${ETX_MQTT_BROKER_URI:}
           client-id: ${ETX_MQTT_CLIENT_ID:}
-          broker-type: ${ETX_MQTT_BROKER_TYPE:ETX}
-          multi-broker-enabled: ${ETX_MQTT_MULTI_BROKER_ENABLED:false}
-          multi-broker-targets: ${ETX_MQTT_MULTI_BROKER_TARGETS:ETX,NMI,AV,MB}
           registration-refresh-failure-threshold: ${ETX_REGISTRATION_REFRESH_FAILURE_THRESHOLD:10}
           subscriptions:
             - "vzimp/1/ClientInfo"
@@ -93,14 +130,6 @@ mec-deposit:
               enabled: ${ETX_MQTT_BROKERS_ETX_DEPOSITORS_GEOHASH_MQTT_ENABLED:${DEPOSITORS_GEOHASH_MQTT_ENABLED:false}}
               kafka-topic: ${DEPOSITORS_GEOHASH_MQTT_KAFKA_TOPIC:topic.GeoHashRoutedMsg}
       nmi:
-        mqtt:
-          enabled: ${NMI_MQTT_ENABLED:false}
-          broker-uri: ${NMI_MQTT_BROKER_URI:}
-          client-id: ${NMI_MQTT_CLIENT_ID:jpo-mec-deposit-nmi}
-          qos: ${NMI_MQTT_QOS:0}
-          max-messages-per-second: ${NMI_MQTT_PUBLISH_RATE:100}
-          precision: ${NMI_MQTT_PRECISION:7}
-          circuit-breaker-failure-threshold: ${NMI_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD:10}
         depositors:
           stale-message-threshold: ${NMI_DEPOSITORS_STALE_MESSAGE_THRESHOLD:${DEPOSITORS_STALE_MESSAGE_THRESHOLD:250}}
           bsm:
@@ -136,14 +165,6 @@ mec-deposit:
               enabled: ${NMI_MQTT_BROKERS_NMI_DEPOSITORS_GEOHASH_MQTT_ENABLED:${DEPOSITORS_GEOHASH_MQTT_ENABLED:false}}
               kafka-topic: ${DEPOSITORS_GEOHASH_MQTT_KAFKA_TOPIC:topic.GeoHashRoutedMsg}
       av:
-        mqtt:
-          enabled: ${AV_MQTT_ENABLED:false}
-          broker-uri: ${AV_MQTT_BROKER_URI:}
-          client-id: ${AV_MQTT_CLIENT_ID:jpo-mec-deposit-av}
-          qos: ${AV_MQTT_QOS:0}
-          max-messages-per-second: ${AV_MQTT_PUBLISH_RATE:100}
-          precision: ${AV_MQTT_PRECISION:7}
-          circuit-breaker-failure-threshold: ${AV_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD:10}
         depositors:
           stale-message-threshold: ${AV_DEPOSITORS_STALE_MESSAGE_THRESHOLD:${DEPOSITORS_STALE_MESSAGE_THRESHOLD:250}}
           bsm:

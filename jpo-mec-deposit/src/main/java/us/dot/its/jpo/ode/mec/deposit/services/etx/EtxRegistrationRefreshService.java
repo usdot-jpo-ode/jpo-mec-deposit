@@ -3,8 +3,8 @@ package us.dot.its.jpo.ode.mec.deposit.services.etx;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import us.dot.its.jpo.ode.mec.deposit.config.condition.ConditionalOnEtxProvider;
 import us.dot.its.jpo.ode.mec.deposit.config.mqtt.EtxMqttBrokerConfig;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 
@@ -15,7 +15,7 @@ import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
  */
 @Slf4j
 @Service
-@ConditionalOnProperty(value = {"mec-deposit.etx.enabled"}, havingValue = "true")
+@ConditionalOnEtxProvider
 public class EtxRegistrationRefreshService {
   private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
   private final ReentrantLock refreshLock = new ReentrantLock();

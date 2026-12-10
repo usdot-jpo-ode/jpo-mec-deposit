@@ -4,10 +4,11 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.EnumMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.util.encoders.Hex;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,9 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
+import us.dot.its.jpo.asn.j2735.r2024.Common.Position3D;
+import us.dot.its.jpo.asn.j2735.r2024.TravelerInformation.GeographicalPath;
+import us.dot.its.jpo.asn.j2735.r2024.TravelerInformation.TravelerDataFrame;
 import us.dot.its.jpo.asn.j2735.r2024.TravelerInformation.TravelerDataFrameList;
 import us.dot.its.jpo.asn.j2735.r2024.TravelerInformation.TravelerInformation;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
@@ -24,17 +28,15 @@ import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttFanoutPublishResult;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.GeofencePreviewResponse;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
 import us.dot.its.jpo.ode.mec.deposit.services.base.AbstractMqttDepositor;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxBrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.DepositMessage;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
-import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttProtobufBuilder;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttTopicBuilder;
-import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.NmiMqttTopicBuilder;
 import us.dot.its.jpo.ode.model.OdeMessageFrameData;
 
 /**
@@ -73,8 +75,8 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
       EtxMqttProperties mqttProperties, EtxMqttPublishService mqttService, MeterRegistry registry,
       KafkaTemplate<String, String> kafkaTemplate) {
     this(mecDepositProperties, etxProperties, mqttProperties, mqttService, registry,
-        new MultiBrokerPublishService(List.of(new EtxBrokerPublisher(mqttService)),
-            Set.of(MqttBrokerTarget.ETX), registry),
+        new MultiBrokerPublishService(
+            List.of(new EtxBrokerPublisher(mqttService, mqttProperties)), registry),
         kafkaTemplate, null, null);
   }
 
@@ -88,8 +90,6 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
       concurrency = "${spring.kafka.listener.concurrency:1}",
       containerFactory = "kafkaListenerContainerFactory")
   public void timDepositListener(String message) {
-    boolean retain = false;
-    Set<String> topicSet = null;
     String odeReceivedAt = null;
     String asn1Hex = "";
     try {
@@ -101,71 +101,58 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
         return;
       }
 
-      byte[] rawMessageBytes = Hex.decode(msg.getMetadata().getAsn1());
+      byte[] rawMessageBytes = Hex.decode(asn1Hex);
       var timMsg = (TravelerInformation) msg.getPayload().getData().getValue();
       LocalDateTime depositedAt = LocalDateTime.now(ZoneOffset.UTC);
-      Instant depositedInstant = depositedAt.toInstant(ZoneOffset.UTC);
-      byte[] etxPayload = EtxMqttProtobufBuilder.toEtxMqttWirePayload(rawMessageBytes,
-          mqttProperties.getMessageFormat(), depositedInstant, null, null);
+      TravelerDataFrameList dataFrames = timMsg.getDataFrames();
+      List<String> geohashes = previewGeohashes(asn1Hex);
+      Supplier<Set<String>> etxTopics = () -> geohashes.isEmpty()
+          ? EtxMqttTopicBuilder.getTimTopicList(dataFrames, mqttProperties.getVendor(),
+              mqttProperties.getPrecision(), mqttProperties.getMessageFormat(),
+              etxProperties.getClientType(), etxProperties.getClientSubType())
+          : EtxMqttTopicBuilder.getTimTopicListFromGeohashes(geohashes,
+              mqttProperties.getVendor(), mqttProperties.getPrecision(),
+              mqttProperties.getMessageFormat(), etxProperties.getClientType(),
+              etxProperties.getClientSubType());
+      List<MessageTarget> targets = geohashes.isEmpty() ? regionTargets(dataFrames)
+          : geohashes.stream().filter(Objects::nonNull).map(MessageTarget::in).toList();
+      MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
+          new DepositMessage(messageType, rawMessageBytes, depositedAt.toInstant(ZoneOffset.UTC),
+              null, null, targets, etxTopics),
+          provider -> etxProperties.isMqttDepositorEnabled(provider, "tim"), false);
 
-      var dataFramesList = timMsg.getDataFrames();
-      boolean etxPublish = shouldPublishTo(MqttBrokerTarget.ETX);
-      boolean nmiPublish = shouldPublishTo(MqttBrokerTarget.NMI);
-      boolean avPublish = shouldPublishTo(MqttBrokerTarget.AV);
-      boolean mbPublish = shouldPublishTo(MqttBrokerTarget.MB);
-      TimTopicSets topicSets = resolveTimTopicSets(dataFramesList, asn1Hex, etxPublish, nmiPublish,
-          avPublish, mbPublish);
-
-      Map<MqttBrokerTarget, BrokerPublishPayload> payloads = new EnumMap<>(MqttBrokerTarget.class);
-      if (etxPublish) {
-        payloads.put(MqttBrokerTarget.ETX,
-            BrokerPublishPayload.builder().target(MqttBrokerTarget.ETX)
-                .topics(topicSets.etxTopics()).payload(etxPayload).build());
-      }
-      if (nmiPublish) {
-        payloads.put(MqttBrokerTarget.NMI,
-            BrokerPublishPayload.builder().target(MqttBrokerTarget.NMI)
-                .topics(topicSets.nmiTopics()).payload(rawMessageBytes).build());
-      }
-      if (avPublish) {
-        payloads.put(MqttBrokerTarget.AV, BrokerPublishPayload.builder().target(MqttBrokerTarget.AV)
-            .topics(topicSets.avTopics()).payload(rawMessageBytes).build());
-      }
-      if (mbPublish) {
-        payloads.put(MqttBrokerTarget.MB, BrokerPublishPayload.builder().target(MqttBrokerTarget.MB)
-            .topics(topicSets.mbTopics()).payload(rawMessageBytes).build());
-      }
-      topicSet = topicSets.etxTopics();
-      MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(payloads, retain);
-      Set<String> metricTopics = fanout.publishedTopics().isEmpty()
-          ? MultiBrokerPublishService.unionPayloadTopics(payloads)
-          : fanout.publishedTopics();
-      handleProcessingSuccess(metricTopics, odeReceivedAt, depositedAt, asn1Hex,
-          fanout.mqttBrokerTargets().isEmpty() ? null : fanout.mqttBrokerTargets());
+      handleProcessingSuccess(fanout.topics(), odeReceivedAt, depositedAt, asn1Hex,
+          fanout.mqttBrokerTargets());
     } catch (Exception e) {
-      handleProcessingError(e, topicSet,
+      handleProcessingError(e, null,
           odeReceivedAt != null ? Instant.parse(odeReceivedAt).toEpochMilli() : 0, asn1Hex);
     }
   }
 
-  private boolean shouldPublishTo(MqttBrokerTarget target) {
-    return multiBrokerPublishService.isTargetActive(target)
-        && etxProperties.isMqttDepositorEnabled(target, "tim");
+  /** Geofence preview geohashes, or empty to use the regions in the TIM's data frames. */
+  private List<String> previewGeohashes(String asn1Hex) {
+    if (!etxProperties.isTimMqttGeofencePreviewEnabled()) {
+      return List.of();
+    }
+    List<String> geohashes = fetchGeofencePreviewGeohashes(asn1Hex);
+    if (geohashes.isEmpty()) {
+      log.warn("TIM geofence preview enabled but no geohashes returned; falling back to data-frame"
+          + " regions");
+    }
+    return geohashes;
   }
 
-  private TimTopicSets resolveTimTopicSets(TravelerDataFrameList dataFramesList, String asn1Hex,
-      boolean etxPublish, boolean nmiPublish, boolean avPublish, boolean mbPublish) {
-    if (etxProperties.isTimMqttGeofencePreviewEnabled()) {
-      List<String> geohashes = fetchGeofencePreviewGeohashes(asn1Hex);
-      if (!geohashes.isEmpty()) {
-        log.debug("Using {} geofence preview geohashes for TIM MQTT topics", geohashes.size());
-        return buildTopicSetsFromGeohashes(geohashes, etxPublish, nmiPublish, avPublish, mbPublish);
+  private static List<MessageTarget> regionTargets(TravelerDataFrameList dataFrames) {
+    List<MessageTarget> targets = new ArrayList<>();
+    for (TravelerDataFrame dataFrame : dataFrames) {
+      for (GeographicalPath region : dataFrame.getRegions()) {
+        Position3D anchor = region.getAnchor();
+        if (anchor != null) {
+          targets.add(targetAt(anchor));
+        }
       }
-      log.warn(
-          "TIM geofence preview enabled but no geohashes returned; falling back to data-frame regions");
     }
-    return buildTopicSetsFromDataFrames(dataFramesList, etxPublish, nmiPublish, avPublish,
-        mbPublish);
+    return targets;
   }
 
   private List<String> fetchGeofencePreviewGeohashes(String asn1Hex) {
@@ -184,49 +171,5 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
       log.warn("TIM geofence preview request failed; falling back to data-frame regions", e);
       return List.of();
     }
-  }
-
-  private TimTopicSets buildTopicSetsFromGeohashes(List<String> geohashes, boolean etxPublish,
-      boolean nmiPublish, boolean avPublish, boolean mbPublish) {
-    Set<String> etxTopics = etxPublish
-        ? EtxMqttTopicBuilder.getTimTopicListFromGeohashes(geohashes, mqttProperties.getVendor(),
-            mqttProperties.getPrecision(), mqttProperties.getMessageFormat(),
-            etxProperties.getClientType(), etxProperties.getClientSubType())
-        : Set.of();
-    Set<String> nmiTopics = nmiPublish ? NmiMqttTopicBuilder.getTimTopicListFromGeohashes(geohashes,
-        etxProperties.mqttTopicPrecision(MqttBrokerTarget.NMI), messageType) : Set.of();
-    Set<String> avTopics = avPublish ? NmiMqttTopicBuilder.getTimTopicListFromGeohashes(geohashes,
-        etxProperties.mqttTopicPrecision(MqttBrokerTarget.AV), messageType) : Set.of();
-    Set<String> mbTopics = mbPublish ? NmiMqttTopicBuilder.getTimTopicListFromGeohashes(geohashes,
-        etxProperties.mqttTopicPrecision(MqttBrokerTarget.MB), messageType) : Set.of();
-    return new TimTopicSets(etxTopics, nmiTopics, avTopics, mbTopics);
-  }
-
-  private TimTopicSets buildTopicSetsFromDataFrames(TravelerDataFrameList dataFramesList,
-      boolean etxPublish, boolean nmiPublish, boolean avPublish, boolean mbPublish) {
-    Set<String> etxTopics =
-        etxPublish ? EtxMqttTopicBuilder.getTimTopicList(dataFramesList, mqttProperties.getVendor(),
-            mqttProperties.getPrecision(), mqttProperties.getMessageFormat(),
-            etxProperties.getClientType(), etxProperties.getClientSubType()) : Set.of();
-    Set<String> nmiTopics =
-        nmiPublish
-            ? NmiMqttTopicBuilder.getTimTopicList(dataFramesList,
-                etxProperties.mqttTopicPrecision(MqttBrokerTarget.NMI), messageType)
-            : Set.of();
-    Set<String> avTopics =
-        avPublish
-            ? NmiMqttTopicBuilder.getTimTopicList(dataFramesList,
-                etxProperties.mqttTopicPrecision(MqttBrokerTarget.AV), messageType)
-            : Set.of();
-    Set<String> mbTopics =
-        mbPublish
-            ? NmiMqttTopicBuilder.getTimTopicList(dataFramesList,
-                etxProperties.mqttTopicPrecision(MqttBrokerTarget.MB), messageType)
-            : Set.of();
-    return new TimTopicSets(etxTopics, nmiTopics, avTopics, mbTopics);
-  }
-
-  private record TimTopicSets(Set<String> etxTopics, Set<String> nmiTopics, Set<String> avTopics,
-      Set<String> mbTopics) {
   }
 }

@@ -3,14 +3,13 @@ package us.dot.its.jpo.ode.mec.deposit.config.mqtt;
 import jakarta.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.persist.MqttDefaultFilePersistence;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import java.util.concurrent.Executors;
 import org.springframework.integration.channel.ExecutorChannel;
 import org.springframework.integration.dsl.IntegrationFlow;
 import org.springframework.integration.mqtt.core.ClientManager;
@@ -18,37 +17,44 @@ import org.springframework.integration.mqtt.core.Mqttv3ClientManager;
 import org.springframework.integration.mqtt.inbound.MqttPahoMessageDrivenChannelAdapter;
 import org.springframework.integration.mqtt.outbound.MqttPahoMessageHandler;
 import org.springframework.messaging.MessageChannel;
+import us.dot.its.jpo.ode.mec.deposit.config.condition.ConditionalOnEtxProvider;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxUtil;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.RegistrationConfiguration;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.LoadedProvider;
+import us.dot.its.jpo.ode.mec.deposit.provider.ProviderRegistry;
 
 /**
  * Configuration class for setting up MQTT client and message channels for ETX integration.
  */
 @Slf4j
 @Configuration
-@ConditionalOnProperty(value = {"mec-deposit.etx.enabled"}, havingValue = "true")
+@ConditionalOnEtxProvider
 public class EtxMqttBrokerConfig {
   private final EtxMqttProperties mqttProperties;
   private final PartnerApiProperties partnerApiProperties;
   private final PartnerTokenManager tokenManager;
   private final PartnerClient etxApi;
+  private final ProviderRegistry providerRegistry;
   private RegistrationConfiguration etxConfig;
 
   /**
    * Constructs the MQTT configuration with required properties.
    *
    * @param tokenManager The API token manager param
+   * @param providerRegistry Says whether the API offers ETX; loaded before registering with ETX
    */
   public EtxMqttBrokerConfig(PartnerTokenManager tokenManager, PartnerClient etxApi,
-      EtxMqttProperties mqttProperties, PartnerApiProperties partnerApi) {
+      EtxMqttProperties mqttProperties, PartnerApiProperties partnerApi,
+      ProviderRegistry providerRegistry) {
     this.tokenManager = tokenManager;
     this.etxApi = etxApi;
     this.mqttProperties = mqttProperties;
     this.partnerApiProperties = partnerApi;
+    this.providerRegistry = providerRegistry;
   }
 
   /**
@@ -56,9 +62,7 @@ public class EtxMqttBrokerConfig {
    */
   @PostConstruct
   public void init() {
-    if (!mqttProperties.isUseRegistration()) {
-      log.info("ETX MQTT registration disabled; using configured broker URI: {}",
-          mqttProperties.getBrokerUri());
+    if (!etxAvailable()) {
       return;
     }
     try {
@@ -82,6 +86,9 @@ public class EtxMqttBrokerConfig {
    * @return true if refresh was successful, false otherwise
    */
   public synchronized boolean refreshRegistration() {
+    if (!etxAvailable()) {
+      return false;
+    }
     try {
       log.info("Refreshing ETX registration...");
       String token = tokenManager.getValidToken();
@@ -109,35 +116,27 @@ public class EtxMqttBrokerConfig {
    */
   @Bean
   public ClientManager<IMqttAsyncClient, MqttConnectOptions> clientManager() {
-    RegistrationConfiguration etxConfig = null;
-    if (mqttProperties.isUseRegistration()) {
-      etxConfig =
-          EtxUtil.readConfigFile(partnerApiProperties.getCertificatePath() + "/config.json");
+    if (!etxAvailable()) {
+      // The flows below need a client manager, but this one never connects.
+      return new Mqttv3ClientManager("tcp://etx-unavailable:1883", "unused") {
+        @Override
+        public boolean isAutoStartup() {
+          return false;
+        }
+      };
     }
-
-    String configuredBrokerUri = mqttProperties.getBrokerUri();
-    String brokerUrl = configuredBrokerUri;
-    if (brokerUrl == null || brokerUrl.isBlank()) {
-      if (etxConfig == null || etxConfig.getEtxMqttUri() == null) {
-        throw new IllegalStateException("No MQTT broker URI configured");
-      }
-      brokerUrl = etxConfig.getEtxMqttUri().toString();
+    RegistrationConfiguration etxConfig =
+        EtxUtil.readConfigFile(partnerApiProperties.getCertificatePath() + "/config.json");
+    if (etxConfig == null || etxConfig.getEtxMqttUri() == null) {
+      throw new IllegalStateException("ETX registration has no MQTT broker URI");
     }
-
-    if (mqttProperties.isUseTls() && brokerUrl.startsWith("mqtt://")) {
-      brokerUrl = brokerUrl.replace("mqtt://", "ssl://");
-    }
+    String brokerUrl = etxConfig.getEtxMqttUri().toString().replaceFirst("^mqtt://", "ssl://");
 
     MqttConnectOptions options = new MqttConnectOptions();
     options.setServerURIs(new String[] {brokerUrl});
     options.setCleanSession(true);
-    if (mqttProperties.isUseTls()) {
-      if (etxConfig == null) {
-        throw new IllegalStateException("TLS MQTT requires registration certificate configuration");
-      }
-      options.setSocketFactory(EtxUtil.createSocketFactory(etxConfig.getCaCertPath(),
-          etxConfig.getClientCertPath(), etxConfig.getKeyFilePath()));
-    }
+    options.setSocketFactory(EtxUtil.createSocketFactory(etxConfig.getCaCertPath(),
+        etxConfig.getClientCertPath(), etxConfig.getKeyFilePath()));
     options.setConnectionTimeout(10);
     options.setKeepAliveInterval(30);
     options.setAutomaticReconnect(true);
@@ -147,7 +146,7 @@ public class EtxMqttBrokerConfig {
     String mqttClientId = mqttProperties.getClientId();
     if (mqttClientId == null || mqttClientId.isBlank()) {
       mqttClientId =
-          etxConfig != null && etxConfig.getDeviceID() != null && !etxConfig.getDeviceID().isBlank()
+          etxConfig.getDeviceID() != null && !etxConfig.getDeviceID().isBlank()
               ? etxConfig.getDeviceID()
               : "jpo-mec-deposit-" + UUID.randomUUID();
     }
@@ -176,22 +175,14 @@ public class EtxMqttBrokerConfig {
    */
   @Bean
   public IntegrationFlow mqttInFlow(
-      ClientManager<IMqttAsyncClient, MqttConnectOptions> clientManager,
-      PartnerApiProperties partnerApi) {
-    String configuredClientId = mqttProperties.getClientId();
-    String logClientId = configuredClientId;
-    if ((logClientId == null || logClientId.isBlank()) && mqttProperties.isUseRegistration()) {
-      RegistrationConfiguration etxConfig =
-          EtxUtil.readConfigFile(partnerApi.getCertificatePath() + "/config.json");
-      logClientId = etxConfig != null ? etxConfig.getDeviceID() : null;
-    }
-    log.info("Setting up MQTT inbound adapter with clientID: {}", logClientId);
+      ClientManager<IMqttAsyncClient, MqttConnectOptions> clientManager) {
     log.info("Subscribing to topics: {}", Arrays.toString(mqttProperties.getSubscriptions()));
 
     MqttPahoMessageDrivenChannelAdapter messageProducer =
         new MqttPahoMessageDrivenChannelAdapter(clientManager, mqttProperties.getSubscriptions());
 
     messageProducer.setQos(mqttProperties.getQos());
+    messageProducer.setAutoStartup(etxAvailable());
 
     return IntegrationFlow.from(messageProducer).channel("mqttInputChannel").get();
   }
@@ -229,5 +220,9 @@ public class EtxMqttBrokerConfig {
   public IntegrationFlow mqttOutFlow(MessageChannel mqttOutboundChannel,
       MqttPahoMessageHandler mqttOutboundMessageHandler) {
     return IntegrationFlow.from(mqttOutboundChannel).handle(mqttOutboundMessageHandler).get();
+  }
+
+  private boolean etxAvailable() {
+    return providerRegistry.contains(LoadedProvider.ETX);
   }
 }

@@ -1,15 +1,15 @@
 package us.dot.its.jpo.ode.mec.deposit.config.condition;
 
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * Matches when either MQTT broker profile enables the given MQTT depositor. Does not require
- * {@code mec-deposit.etx.enabled}, so NMI-only runs (ETX Paho client and ETX publisher off) can still
- * load Kafka MQTT depositors.
+ * Matches when any MQTT provider's profile, or the default profile, enables the given MQTT
+ * depositor. Doesn't require ETX, so deployments without it still load the depositors.
  */
 public class OnAnyMqttBrokerMqttDepositorEnabledCondition implements Condition {
 
@@ -28,11 +28,8 @@ public class OnAnyMqttBrokerMqttDepositorEnabledCondition implements Condition {
     }
     Environment env = context.getEnvironment();
     String path = "depositors." + depositor + ".mqtt.enabled";
-    boolean etx = brokerDepositorEnabled(env, "etx", depositor, path);
-    boolean nmi = brokerDepositorEnabled(env, "nmi", depositor, path);
-    boolean av = brokerDepositorEnabled(env, "av", depositor, path);
-    boolean mb = brokerDepositorEnabled(env, "mb", depositor, path);
-    return etx || nmi || av || mb;
+    return Stream.of("default", "etx", "nmi", "av", "mb")
+        .anyMatch(broker -> brokerDepositorEnabled(env, broker, depositor, path));
   }
 
   private static boolean brokerDepositorEnabled(Environment env, String broker, String depositor,

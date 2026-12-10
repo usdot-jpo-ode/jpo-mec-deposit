@@ -11,7 +11,6 @@ mec-deposit:
     enabled: true
     kafka-topic: topic.MecDepositMetrics
   etx:
-    enabled: false
     client-type: "Software"
     client-sub-type: "Application"
     partner-api:
@@ -36,14 +35,8 @@ mec-deposit:
           max-messages-per-second: 50
           vendor: "default-mqtt-vendor"
           message-format: "j2735"
-          use-tls: true
-          use-registration: true
           require-session-id: true
-          broker-uri: ""
           client-id: ""
-          broker-type: "ETX"
-          multi-broker-enabled: false
-          multi-broker-targets: "ETX,NMI"
           subscriptions:
             - "vzimp/1/ClientInfo"
         depositors:
@@ -83,14 +76,6 @@ mec-deposit:
               enabled: false
               kafka-topic: "topic.GeoHashRoutedMsg"
       nmi:
-        mqtt:
-          enabled: false
-          broker-uri: "mqtt://localhost:1883"
-          client-id: "jpo-mec-deposit-nmi"
-          qos: 0
-          max-messages-per-second: 100
-          precision: 7
-          circuit-breaker-failure-threshold: 10
         depositors:
           stale-message-threshold: 250
           bsm:
