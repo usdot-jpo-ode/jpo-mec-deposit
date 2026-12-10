@@ -1,19 +1,25 @@
 package us.dot.its.jpo.ode.mec.deposit.config.condition;
 
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * Matches when either MQTT broker profile enables the given MQTT depositor. Does not require
- * {@code mec-deposit.etx.enabled}, so NMI-only runs (ETX Paho client and ETX publisher off) can still
- * load Kafka MQTT depositors.
+ * Matches when any provider profile under {@code mec-deposit.etx.mqtt-brokers}, or the default
+ * profile, enables the given MQTT depositor. Every configured profile counts, not a fixed list of
+ * providers. Doesn't require ETX, so deployments without it still load the depositors.
  */
 public class OnAnyMqttBrokerMqttDepositorEnabledCondition implements Condition {
 
-  private static final String PREFIX = "mec-deposit.etx.mqtt-brokers.";
+  private static final String BROKERS = "mec-deposit.etx.mqtt-brokers";
+  private static final String PREFIX = BROKERS + ".";
+  private static final String DEFAULT_PROFILE = "default";
 
   @Override
   public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
@@ -28,11 +34,17 @@ public class OnAnyMqttBrokerMqttDepositorEnabledCondition implements Condition {
     }
     Environment env = context.getEnvironment();
     String path = "depositors." + depositor + ".mqtt.enabled";
-    boolean etx = brokerDepositorEnabled(env, "etx", depositor, path);
-    boolean nmi = brokerDepositorEnabled(env, "nmi", depositor, path);
-    boolean av = brokerDepositorEnabled(env, "av", depositor, path);
-    boolean mb = brokerDepositorEnabled(env, "mb", depositor, path);
-    return etx || nmi || av || mb;
+    return profiles(env).stream()
+        .anyMatch(broker -> brokerDepositorEnabled(env, broker, depositor, path));
+  }
+
+  /** The default profile and every provider profile configured under {@link #BROKERS}. */
+  static Set<String> profiles(Environment env) {
+    Set<String> profiles = new LinkedHashSet<>();
+    profiles.add(DEFAULT_PROFILE);
+    Binder.get(env).bind(BROKERS, Bindable.mapOf(String.class, Object.class))
+        .ifBound(brokers -> profiles.addAll(brokers.keySet()));
+    return profiles;
   }
 
   private static boolean brokerDepositorEnabled(Environment env, String broker, String depositor,

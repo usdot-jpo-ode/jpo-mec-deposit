@@ -8,9 +8,8 @@ import java.lang.annotation.Target;
 import org.springframework.context.annotation.Conditional;
 
 /**
- * Enables a bean when the MQTT depositor kind (e.g. {@code bsm}, {@code psm}) is enabled on at least one MQTT
- * broker profile under {@code mec-deposit.etx.mqtt-brokers} (ETX or NMI). Does not require
- * {@code mec-deposit.etx.enabled}.
+ * Enables a bean when the MQTT depositor kind (e.g. {@code bsm}, {@code psm}) is enabled in at least
+ * one profile under {@code mec-deposit.etx.mqtt-brokers}. Doesn't require ETX.
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
