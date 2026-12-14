@@ -115,7 +115,9 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
       Instant depositedInstant = depositedAt.toInstant(ZoneOffset.UTC);
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(type, originalMessageBytes, depositedInstant, latitude, longitude,
-              List.of(MessageTarget.in(geohash)), etxTopics,
+              List.of(new MessageTarget(null, null, geohash,
+                  type == EtxMessageType.MAP ? geoHashRoutedMsg.getMapDeploymentId() : 0L)),
+              etxTopics,
               retention(geoHashRoutedMsg, depositedInstant)),
           provider -> etxProperties.isMqttDepositorEnabled(provider, "geohash"));
       log.debug("Published {} for geohash {} to {}", type, geohash, fanout.topics());

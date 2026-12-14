@@ -59,6 +59,9 @@ public final class ProviderTopicBuilder {
           return Optional.empty();
         }
         levels[i] = path;
+      } else if ("MAP".equals(template.messageType()) && levels[i].equals("mapDeploymentId")) {
+        // Direct MAP feeds are live only. Never let them replace stored geometry.
+        levels[i] = target.mapDeploymentId() > 0 ? Long.toString(target.mapDeploymentId()) : "live";
       } else if (levels[i].equals(PACKET_ID_LEVEL)) {
         levels[i] = packetId == null ? NO_PACKET_ID : packetId;
       }

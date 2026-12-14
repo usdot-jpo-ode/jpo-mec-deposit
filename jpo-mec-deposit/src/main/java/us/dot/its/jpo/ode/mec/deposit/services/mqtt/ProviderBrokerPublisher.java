@@ -77,6 +77,13 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
     Retention retention = message.retention();
     boolean retains =
         settings != null && Boolean.TRUE.equals(settings.retain()) && client.isMqttV5();
+    if (retains && message.type() == EtxMessageType.MAP
+        && retention.mode() != Retention.Mode.NONE
+        && (!settings.topic().endsWith("/mapDeploymentId")
+            || message.targets().stream().anyMatch(target -> target.mapDeploymentId() <= 0))) {
+      report("skipped", message.type(), "retained MAP requires a deployment-specific topic");
+      return Optional.empty();
+    }
     if (retention.mode() == Retention.Mode.CLEAR) {
       return retains ? clear(settings, message, retention.reason()) : Optional.empty();
     }

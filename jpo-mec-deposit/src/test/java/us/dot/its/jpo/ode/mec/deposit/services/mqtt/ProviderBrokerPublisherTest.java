@@ -53,6 +53,31 @@ class ProviderBrokerPublisherTest {
   }
 
   @Test
+  void retainedMapsInOneCellAreIndependentAndLiveMapsAreNeverRetained() {
+    when(client.isMqttV5()).thenReturn(true);
+    ProviderBrokerPublisher publisher = new ProviderBrokerPublisher("v2x", Map.of("MAP",
+        new MessageTopic("MAP", "MAP/DDOT/@/mapDeploymentId", "UNSIGNED_UPER", "BINARY",
+            null, 1, true, 600L)), client, registry);
+    for (long id : List.of(11L, 12L)) {
+      DepositMessage map = routedMap(id, Retention.retain(null));
+      publisher.publish(publisher.prepare(map).orElseThrow());
+      verify(client).publish("MAP/DDOT/9/x/" + id, UNSIGNED, 1, true, 600L);
+    }
+    publisher.publish(publisher.prepare(routedMap(11L, Retention.clear("requested"))).orElseThrow());
+    verify(client).publish(eq("MAP/DDOT/9/x/11"), aryEq(new byte[0]), eq(1), eq(true), isNull());
+    assertTrue(publisher.prepare(routedMap(0L, Retention.clear("requested"))).isEmpty());
+    assertTrue(publisher.prepare(routedMap(0L, Retention.retain(null))).isEmpty());
+    publisher.publish(publisher.prepare(message(EtxMessageType.MAP, MessageTarget.in("9x")))
+        .orElseThrow());
+    verify(client).publish("MAP/DDOT/9/x/live", UNSIGNED, 1, false, null);
+  }
+
+  private static DepositMessage routedMap(long id, Retention retention) {
+    return new DepositMessage(EtxMessageType.MAP, UNSIGNED, Instant.now(), null, null,
+        List.of(new MessageTarget(null, null, "9x", id)), Set::of, retention);
+  }
+
+  @Test
   void publishesOneTopicPerIntersection() {
     ProviderBrokerPublisher publisher = publisher("MAP/DDOT/@", "UNSIGNED_UPER");
     BrokerPublishPayload payload = publisher.prepare(message(EtxMessageType.MAP,
