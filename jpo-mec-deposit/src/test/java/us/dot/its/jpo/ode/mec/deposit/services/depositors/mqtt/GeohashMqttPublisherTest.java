@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,6 +20,8 @@ import com.google.protobuf.Timestamp;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import org.bouncycastle.util.encoders.Hex;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +41,11 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttMessageFormat;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.GeoHashRoutedMsg;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.GeoRoutedMsg;
+import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.provider.ProviderMqttClient;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.ProviderBrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.Retention;
 
 /**
@@ -146,6 +153,24 @@ class GeohashMqttPublisherTest {
         .build().toByteArray();
     publisher.geohashPublishListener(kafkaPayload);
     verify(mqttService).publishAsn1Bytes(anyString(), any(byte[].class), eq(false));
+  }
+
+  @Test
+  void removedMapClearsOnlyItsDeploymentTopic() {
+    ProviderMqttClient client = mock(ProviderMqttClient.class);
+    when(client.isMqttV5()).thenReturn(true);
+    var topic = new MessageTopic("MAP", "MAP/DDOT/@/mapDeploymentId", "UNSIGNED_UPER", "BINARY",
+        null, 1, true, 600L);
+    var broker = new ProviderBrokerPublisher("v2x", Map.of("MAP", topic), client, registry);
+    var listener = new GeohashMqttPublisher(mecDepositProperties, etxProperties, mqttProperties,
+        null, registry, new MultiBrokerPublishService(List.of(broker), registry), kafkaTemplate);
+    var clear = GeoHashRoutedMsg.newBuilder().setGeohash("9x").setMapDeploymentId(11L)
+        .setMsgBytes(ByteString.copyFrom(Hex.decode("00120100"))).setRetain(true)
+        .setExpiresAt(Timestamp.getDefaultInstance()).build();
+
+    listener.geohashPublishListener(clear.toByteArray());
+
+    verify(client).publish("MAP/DDOT/9/x/11", new byte[0], 1, true, null);
   }
 
   @Test
