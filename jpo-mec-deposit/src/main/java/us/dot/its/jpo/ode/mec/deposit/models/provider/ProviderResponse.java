@@ -11,8 +11,7 @@ public record ProviderResponse(String key, Boolean enabled, Mqtt mqtt, String cr
 
   /**
    * Connection settings. Host, protocol, port and TLS are only set for STATIC providers.
-   *
-   * @param version {@code V3_1_1} or {@code V5}; null if the API doesn't serve it
+   * {@code version} is {@code V3_1_1} or {@code V5}, or null if the API doesn't serve it.
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
   public record Mqtt(String connectionSource, String host, String protocol, Integer port,
