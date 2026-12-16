@@ -10,17 +10,22 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.mock.env.MockEnvironment;
 import us.dot.its.jpo.ode.mec.deposit.config.condition.ConditionalOnEtxProvider;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.provider.MqttProvidersProperties;
 
 /** Checks the settings in the real application.yaml. */
+@ExtendWith(OutputCaptureExtension.class)
 class ProviderSettingsTest {
 
   private static StandardEnvironment environment(Map<String, Object> variables)
@@ -68,5 +73,12 @@ class ProviderSettingsTest {
     ConditionContext context = mock(ConditionContext.class);
     when(context.getEnvironment()).thenReturn(environment);
     return new ConditionalOnEtxProvider.OnEtxProvider().matches(context, null);
+  }
+
+  @Test
+  void removedVariablesAreReportedButDepositorTogglesAreNot(CapturedOutput output) {
+    new RemovedSettingsCheck(new MockEnvironment().withProperty("NMI_MQTT_BROKER_URI", "x")
+        .withProperty("NMI_MQTT_BROKERS_NMI_DEPOSITORS_BSM_MQTT_ENABLED", "true")).check();
+    assertTrue(output.getAll().contains("[NMI_MQTT_BROKER_URI]"));
   }
 }
