@@ -10,8 +10,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -215,8 +217,8 @@ class BsmMqttDepositorTest {
     report(Set.of("AV"), Map.of("ETX", "disconnected"));
     verify(refresh).recordFailure();
     report(Set.of(), Map.of("ETX", "disconnected", "AV", "disconnected"));
-    verify(refresh, org.mockito.Mockito.times(2)).recordFailure();
-    org.mockito.Mockito.verifyNoMoreInteractions(refresh);
+    verify(refresh, times(2)).recordFailure();
+    verifyNoMoreInteractions(refresh);
   }
 
   private void report(Set<String> targets, Map<String, String> failures) {
