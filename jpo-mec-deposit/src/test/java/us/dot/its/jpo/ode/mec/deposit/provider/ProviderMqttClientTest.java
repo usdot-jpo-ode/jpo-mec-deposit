@@ -130,6 +130,7 @@ class ProviderMqttClientTest {
   private static final class FakeBroker implements AutoCloseable {
     private final ServerSocket server;
     private final BlockingQueue<byte[]> packets = new LinkedBlockingQueue<>();
+    private volatile Socket clientSocket;
 
     FakeBroker() throws IOException {
       this.server = new ServerSocket(0, 5, InetAddress.getByName("localhost"));
@@ -151,6 +152,7 @@ class ProviderMqttClientTest {
 
     private void serve() {
       try (Socket socket = server.accept()) {
+        clientSocket = socket;
         DataInputStream in = new DataInputStream(socket.getInputStream());
         while (true) {
           int type = in.readUnsignedByte() >> 4;
@@ -171,6 +173,10 @@ class ProviderMqttClientTest {
 
     @Override
     public void close() throws IOException {
+      Socket socket = clientSocket;
+      if (socket != null) {
+        socket.close();
+      }
       server.close();
     }
   }
