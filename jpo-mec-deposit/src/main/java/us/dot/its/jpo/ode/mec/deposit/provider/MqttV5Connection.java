@@ -12,10 +12,9 @@ import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
 import org.eclipse.paho.mqttv5.common.MqttException;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
-import org.springframework.util.StringUtils;
 
 /** MQTT 5 connection. */
-final class MqttV5Connection implements MqttConnection {
+final class MqttV5Connection extends AbstractMqttConnection<MqttException> {
   /** Reason codes from here up are errors. */
   private static final int FIRST_ERROR_CODE = 0x80;
 
@@ -25,33 +24,24 @@ final class MqttV5Connection implements MqttConnection {
 
   MqttV5Connection(ProviderMqttClient.Settings settings, Listener listener)
       throws MqttConnectionException {
-    try {
-      client =
-          new MqttAsyncClient(settings.brokerUri(), settings.clientId(), new MemoryPersistence());
-    } catch (MqttException | IllegalArgumentException e) {
-      throw new MqttConnectionException(e);
-    }
-    options.setCleanStart(true);
-    options.setConnectionTimeout(CONNECT_TIMEOUT_SECONDS);
-    options.setKeepAliveInterval(KEEP_ALIVE_SECONDS);
-    options.setAutomaticReconnect(true);
-    if (StringUtils.hasText(settings.username())) {
-      options.setUserName(settings.username());
-    }
-    if (StringUtils.hasText(settings.password())) {
-      options.setPassword(settings.password().getBytes(StandardCharsets.UTF_8));
-    }
-    client.setCallback(new ConnectionCallback(listener));
-    deliveryListener = new DeliveryListener(listener);
+    this(createClient(() -> new MqttAsyncClient(
+        settings.brokerUri(), settings.clientId(), new MemoryPersistence())),
+        settings, listener);
   }
 
-  @Override
-  public void connect() throws MqttConnectionException {
-    try {
-      client.connect(options).waitForCompletion(CONNECT_WAIT_MS);
-    } catch (MqttException e) {
-      throw new MqttConnectionException(e);
-    }
+  MqttV5Connection(MqttAsyncClient client, ProviderMqttClient.Settings settings,
+      Listener listener) {
+    this.client = client;
+    deliveryListener = new DeliveryListener(listener);
+    options.setCleanStart(true);
+    options.setAutomaticReconnect(true);
+    options.setConnectionTimeout(CONNECT_TIMEOUT_SECONDS);
+    options.setKeepAliveInterval(KEEP_ALIVE_SECONDS);
+    applyCredentials(
+        settings,
+        options::setUserName,
+        p -> options.setPassword(p.getBytes(StandardCharsets.UTF_8)));
+    client.setCallback(new ConnectionCallback(listener));
   }
 
   @Override
@@ -65,29 +55,30 @@ final class MqttV5Connection implements MqttConnection {
   }
 
   @Override
-  public void publish(String topic, byte[] payload, int qos, boolean retain)
-      throws MqttConnectionException {
-    try {
-      client.publish(topic, payload, qos, retain, null, deliveryListener);
-    } catch (MqttException e) {
-      throw e.getReasonCode() == MqttClientException.REASON_CODE_MAX_INFLIGHT
-          ? new QueueFullException(e) : new MqttConnectionException(e);
-    } catch (IllegalArgumentException e) {
-      throw new MqttConnectionException(e);
-    }
+  protected boolean isQueueFull(Exception e) {
+    return e instanceof MqttException me
+        && me.getReasonCode() == MqttClientException.REASON_CODE_MAX_INFLIGHT;
   }
 
   @Override
-  public void close() throws MqttConnectionException {
-    try {
-      if (client.isConnected()) {
-        client.disconnect(DISCONNECT_QUIESCE_MS).waitForCompletion(DISCONNECT_WAIT_MS);
-      }
-      // Forced, as close otherwise fails if Paho is reconnecting.
-      client.close(true);
-    } catch (MqttException e) {
-      throw new MqttConnectionException(e);
-    }
+  protected void doConnect() throws MqttException {
+    client.connect(options).waitForCompletion(CONNECT_WAIT_MS);
+  }
+
+  @Override
+  protected void doPublish(String topic, byte[] payload, int qos, boolean retain)
+      throws MqttException {
+    client.publish(topic, payload, qos, retain, null, deliveryListener);
+  }
+
+  @Override
+  protected void doDisconnect() throws MqttException {
+    client.disconnect(DISCONNECT_QUIESCE_MS).waitForCompletion(DISCONNECT_WAIT_MS);
+  }
+
+  @Override
+  protected void doClose() throws MqttException {
+    client.close(true);
   }
 
   private record DeliveryListener(Listener listener) implements MqttActionListener {
