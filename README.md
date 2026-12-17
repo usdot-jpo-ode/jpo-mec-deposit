@@ -172,7 +172,7 @@ Each listed provider's broker, credentials, topics and payload format come from 
 | Which providers and message types to publish | Environment variables, described below |
 | ETX certificate and broker address | `/prd/v3/providers/etx/registration` and `/connection` |
 | ETX topics | Built in code |
-| MB broker (not an API provider) | `MB_MQTT_*` environment variables |
+| Local MB broker (takes precedence over an API provider named `mb` when enabled) | `MB_MQTT_*` environment variables |
 
 Settings are loaded **once, at startup**. Restart the service after changing a provider in the API.
 
