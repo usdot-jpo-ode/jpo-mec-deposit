@@ -159,8 +159,8 @@ class PartnerClientTest {
     expectedConfig.setNetworkType(NetworkType.NON_VZ);
     expectedConfig.setClientType(EtxClientType.SOFTWARE);
     expectedConfig.setClientSubType(EtxClientSubType.APPLICATION);
-    expectedConfig.setMecLatitude(BigDecimal.valueOf(0.0));
-    expectedConfig.setMecLongitude(BigDecimal.valueOf(0.0));
+    expectedConfig.setMecLatitude(BigDecimal.ZERO);
+    expectedConfig.setMecLongitude(BigDecimal.ZERO);
 
     // Mock the ObjectMapper to return our expected config
     when(mockMapper.readValue(any(String.class), eq(RegistrationConfiguration.class)))
@@ -179,6 +179,10 @@ class PartnerClientTest {
 
     // Assert
     assertTrue(result);
+    expectedConfig.setMecLongitude(BigDecimal.ONE);
+    assertFalse(etxApi.validRegistration(configPath));
+    expectedConfig.setMecLongitude(null);
+    assertFalse(etxApi.validRegistration(configPath));
   }
 
   @Test
