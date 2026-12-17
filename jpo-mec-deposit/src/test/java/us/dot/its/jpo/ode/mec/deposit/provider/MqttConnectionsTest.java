@@ -1,7 +1,7 @@
 package us.dot.its.jpo.ode.mec.deposit.provider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -221,7 +221,7 @@ class MqttConnectionsTest {
     BrokerPublishPayload diffQos = new BrokerPublishPayload(Set.of("t"), new byte[] {1}, 0);
     assertEquals(withQos, same);
     assertEquals(withQos.hashCode(), same.hashCode());
-    assertFalse(withQos.equals(diffQos));
+    assertNotEquals(withQos, diffQos);
     assertTrue(withQos.toString().contains("qos=1"));
   }
 }
