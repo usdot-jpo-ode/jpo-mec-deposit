@@ -25,6 +25,7 @@ import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 import us.dot.its.jpo.ode.mec.deposit.provider.MqttProvidersProperties;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderRegistry;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
+import us.dot.its.jpo.ode.mec.deposit.services.mqtt.BrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
 
 class MqttBrokerConfigurationTest {
@@ -61,7 +62,8 @@ class MqttBrokerConfigurationTest {
     when(registry.getProviders()).thenReturn(List.of(etx, good, bad, apiMb));
 
     ObjectProvider<EtxMqttPublishService> etxProvider = mock(ObjectProvider.class);
-    when(etxProvider.getObject()).thenReturn(mock(EtxMqttPublishService.class));
+    EtxMqttPublishService etxPublishService = mock(EtxMqttPublishService.class);
+    when(etxProvider.getObject()).thenReturn(etxPublishService);
     ClientManager<IMqttAsyncClient, MqttConnectOptions> etxManager = mock(ClientManager.class);
     IMqttAsyncClient etxClient = mock(IMqttAsyncClient.class);
     when(etxManager.getClient()).thenReturn(null, etxClient);
@@ -84,9 +86,9 @@ class MqttBrokerConfigurationTest {
     try {
       assertEquals(3, service.getPublishers().size());
       BrokerPublishPayload payload = new BrokerPublishPayload(Set.of("t"), new byte[] {1});
-      assertThrows(MessageNotSentException.class,
-          () -> service.getPublishers().get(0).publish(payload, false));
-      assertEquals(Set.of("t"), service.getPublishers().get(0).publish(payload, false));
+      BrokerPublisher publisher = service.getPublishers().get(0);
+      assertThrows(MessageNotSentException.class, () -> publisher.publish(payload, false));
+      assertEquals(Set.of("t"), publisher.publish(payload, false));
     } finally {
       service.close();
     }

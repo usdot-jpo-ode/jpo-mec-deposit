@@ -22,8 +22,8 @@ class BrokerPublishPayloadTest {
     assertEquals(first.hashCode(), same.hashCode());
     assertNotEquals(first, diffPayload);
     assertNotEquals(first, diffTopics);
-    assertNotEquals(first, null);
-    assertNotEquals(first, "other");
+    assertNotEquals(null, first);
+    assertNotEquals("other", first);
     assertTrue(first.toString().contains("2 bytes"));
     assertTrue(nullPayload.toString().contains("payload=null"));
   }
