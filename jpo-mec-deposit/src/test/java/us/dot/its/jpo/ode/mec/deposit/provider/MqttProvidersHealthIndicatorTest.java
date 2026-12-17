@@ -11,8 +11,10 @@ import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.Status;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.integration.mqtt.core.ClientManager;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.BrokerPublisher;
@@ -20,6 +22,13 @@ import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.ProviderBrokerPublisher;
 
 class MqttProvidersHealthIndicatorTest {
+
+  @Test
+  void managementDetailsAreHiddenByDefault() {
+    var yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new FileSystemResource("src/main/resources/application.yaml"));
+    assertEquals("never", yaml.getObject().getProperty("management.endpoint.health.show-details"));
+  }
 
   @Test
   void disconnectedProviderIsShownButDoesNotFailTheHealthCheck() {
