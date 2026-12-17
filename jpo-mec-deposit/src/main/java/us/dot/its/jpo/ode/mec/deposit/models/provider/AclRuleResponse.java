@@ -4,7 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 
 /**
- * One entry of {@code GET /prd/v3/providers/{key}/acl-rules}.
+ * One entry of {@code GET /prd/v3/providers/{key}/acl-rules}. Here {@code key} identifies
+ * the provider (e.g. {@code av}), shared by all its rules.
  *
  * @param publish topic patterns that may be published to; a level can list alternatives, as in
  *        {@code v1/g32/@/20|32}
