@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerApiProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse;
@@ -21,8 +22,6 @@ import us.dot.its.jpo.ode.mec.deposit.models.provider.ProviderResponse;
  */
 @Component
 public class ProviderClient {
-  private static final String PROVIDERS_PATH = "/prd/v3/providers";
-
   private final PartnerApiProperties apiProperties;
   private final PartnerTokenManager tokenManager;
   private final RestTemplate restTemplate;
@@ -39,32 +38,33 @@ public class ProviderClient {
 
   /** Lists the enabled providers. */
   public List<ProviderResponse> listProviders() {
-    return List.of(get("", ProviderResponse[].class));
+    return List.of(get(ProviderResponse[].class));
   }
 
   /** Gets a provider's message topics. */
   public MessageTopicsResponse getMessageTopics(String key) {
-    return get("/" + key + "/message-topics", MessageTopicsResponse.class);
+    return get(MessageTopicsResponse.class, key, "message-topics");
   }
 
   /** Gets a provider's ACL rules that apply to this service's account. */
   public List<AclRuleResponse> getAclRules(String key) {
-    return List.of(get("/" + key + "/acl-rules", AclRuleResponse[].class));
+    return List.of(get(AclRuleResponse[].class, key, "acl-rules"));
   }
 
   /** Gets a provider's MQTT credentials. */
   public ProviderCredentialsResponse getCredentials(String key) {
-    return get("/" + key + "/credentials", ProviderCredentialsResponse.class);
+    return get(ProviderCredentialsResponse.class, key, "credentials");
   }
 
-  private <T> T get(String path, Class<T> type) {
+  private <T> T get(Class<T> type, String... segments) {
     HttpHeaders headers = new HttpHeaders();
     headers.setBearerAuth(tokenManager.requireValidToken());
     headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-    T body = restTemplate.exchange(apiProperties.getBaseUri() + PROVIDERS_PATH + path,
-        HttpMethod.GET, new HttpEntity<>(headers), type).getBody();
+    String uri = UriComponentsBuilder.fromUriString(apiProperties.getBaseUri())
+        .pathSegment("prd", "v3", "providers").pathSegment(segments).toUriString();
+    T body = restTemplate.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), type).getBody();
     if (body == null) {
-      throw new RestClientException("Empty response from " + PROVIDERS_PATH + path);
+      throw new RestClientException("Empty response from " + uri);
     }
     return body;
   }
