@@ -38,8 +38,6 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.RegistrationConfigurati
 @Slf4j
 @Component
 public class PartnerClient {
-  private static final String ETX_PATH = "/prd/v3/providers/etx";
-
   private final ObjectMapper mapper;
   private final EtxProperties etxProperties;
   private final PartnerApiProperties partnerApiProperties;
@@ -123,6 +121,11 @@ public class PartnerClient {
       log.error("Failed to register client partner", e);
       throw e;
     }
+  }
+
+  private String etxUri(String segment) {
+    return partnerApiProperties.getBaseUri()
+        + String.join("/", "", "prd", "v3", "providers", "etx", segment);
   }
 
   /**
@@ -269,7 +272,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientRegistrationResponse> response =
-          restTemplate.exchange(partnerApiProperties.getBaseUri() + ETX_PATH + "/registration",
+          restTemplate.exchange(etxUri("registration"),
               HttpMethod.POST, entity, ClientRegistrationResponse.class);
 
       return response.getBody();
@@ -294,7 +297,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientRegistrationGetResponse> response = restTemplate.exchange(
-          partnerApiProperties.getBaseUri() + ETX_PATH + "/registration?DeviceID=" + deviceID,
+          etxUri("registration") + "?DeviceID=" + deviceID,
           HttpMethod.GET, entity, ClientRegistrationGetResponse.class);
 
       return response.getBody();
@@ -328,7 +331,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientConnectionResponse> response =
-          restTemplate.exchange(partnerApiProperties.getBaseUri() + ETX_PATH + "/connection",
+          restTemplate.exchange(etxUri("connection"),
               HttpMethod.POST, entity, ClientConnectionResponse.class);
 
       return response.getBody();

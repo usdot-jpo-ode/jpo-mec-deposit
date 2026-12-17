@@ -62,8 +62,9 @@ class MultiBrokerPublishServiceTest {
   void onlyProviderFailureIsThrownWithItsTopics() {
     BrokerPublisher etx = publisher("etx");
     doThrow(new RuntimeException("down")).when(etx).publish(any(), anyBoolean());
+    MultiBrokerPublishService service = service(etx);
     var e = assertThrows(MqttFanoutException.class,
-        () -> service(etx).publish(MESSAGE, p -> true, false));
+        () -> service.publish(MESSAGE, p -> true, false));
     assertEquals("down", e.getMessage());
     assertEquals(Set.of("etx/topic"), e.getTopics());
   }

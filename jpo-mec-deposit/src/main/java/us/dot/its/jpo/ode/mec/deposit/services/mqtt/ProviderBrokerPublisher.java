@@ -21,6 +21,9 @@ import us.dot.its.jpo.ode.mec.deposit.provider.ProviderTopicBuilder;
  */
 @Slf4j
 public class ProviderBrokerPublisher implements BrokerPublisher {
+  private static final String METRIC_SKIPPED = "skipped";
+  private static final String TAG_PROVIDER = "provider";
+
   private final String provider;
   private final Map<String, MessageTopic> publishTopics;
   private final ProviderMqttClient client;
@@ -57,21 +60,21 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
   public Optional<BrokerPublishPayload> prepare(DepositMessage message) {
     MessageTopic settings = publishTopics.get(message.type().name());
     if (settings == null) {
-      report("skipped", message.type(), "no publish topic is configured for it");
+      report(METRIC_SKIPPED, message.type(), "no publish topic is configured for it");
       return Optional.empty();
     }
     Set<String> topics = new LinkedHashSet<>();
     message.targets().forEach(
         target -> ProviderTopicBuilder.build(settings, target).ifPresent(topics::add));
     if (topics.isEmpty()) {
-      report("skipped", message.type(), "no topic could be built from " + settings.topic());
+      report(METRIC_SKIPPED, message.type(), "no topic could be built from " + settings.topic());
       return Optional.empty();
     }
     Optional<byte[]> payload = ProviderPayloadEncoder.encode(message.message(),
         settings.payloadFormat(), settings.payloadEncoding(), message.depositedAt(),
         message.latitude(), message.longitude());
     if (payload.isEmpty()) {
-      report("skipped", message.type(), "payload format " + settings.payloadFormat() + "/"
+      report(METRIC_SKIPPED, message.type(), "payload format " + settings.payloadFormat() + "/"
           + settings.payloadEncoding() + " is not supported");
       return Optional.empty();
     }
@@ -94,7 +97,7 @@ public class ProviderBrokerPublisher implements BrokerPublisher {
 
   /** Counts every occurrence, but warns only about the first of each kind. */
   private void report(String metric, EtxMessageType type, String reason) {
-    Counter.builder("mec-deposit.provider.mqtt." + metric).tag("provider", provider)
+    Counter.builder("mec-deposit.provider.mqtt." + metric).tag(TAG_PROVIDER, provider)
         .tag("message.type", type.name()).register(registry).increment();
     if (warned.add(type + reason)) {
       log.warn("{} {} messages: {} (warned once)", provider, type, reason);

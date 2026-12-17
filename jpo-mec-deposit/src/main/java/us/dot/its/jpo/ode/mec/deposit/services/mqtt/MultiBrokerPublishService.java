@@ -51,14 +51,13 @@ public class MultiBrokerPublishService implements AutoCloseable {
       }
       try {
         Optional<BrokerPublishPayload> payload = publisher.prepare(message);
-        if (payload.isEmpty() || payload.get().topics().isEmpty()) {
-          continue;
+        if (payload.isPresent() && !payload.get().topics().isEmpty()) {
+          attempted.addAll(payload.get().topics());
+          publisher.publish(payload.get(), retain);
+          counter("success", provider).increment();
+          successful.add(provider.toUpperCase(Locale.ROOT));
+          published.addAll(payload.get().topics());
         }
-        attempted.addAll(payload.get().topics());
-        publisher.publish(payload.get(), retain);
-        counter("success", provider).increment();
-        successful.add(provider.toUpperCase(Locale.ROOT));
-        published.addAll(payload.get().topics());
       } catch (Exception e) {
         counter("failure", provider).increment();
         log.error("MQTT publish failed for provider {}: {}", provider, e.getMessage(), e);
