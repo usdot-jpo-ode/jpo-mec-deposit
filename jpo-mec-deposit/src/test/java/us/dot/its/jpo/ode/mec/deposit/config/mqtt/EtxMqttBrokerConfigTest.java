@@ -51,7 +51,7 @@ class EtxMqttBrokerConfigTest {
   }
 
   @Test
-  void initAndRefreshSucceedAndFailWhenEtxAvailable() {
+  void initAndRefreshSucceedAndFailWhenEtxAvailable() throws Exception {
     PartnerTokenManager tokenManager = mock(PartnerTokenManager.class);
     PartnerClient etxApi = mock(PartnerClient.class);
     ProviderRegistry registry = mock(ProviderRegistry.class);

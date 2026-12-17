@@ -43,7 +43,7 @@ class MqttBrokerConfigurationTest {
     MessageTopic bsm = topics.get("BSM");
     assertNotNull(bsm);
     assertEquals("v1/g32/@/20", bsm.topic());
-    assertEquals(6, bsm.geohash().precision());
+    assertEquals(6, bsm.geohash().publishPrecision());
   }
 
   @Test
