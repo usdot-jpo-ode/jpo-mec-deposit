@@ -3,18 +3,25 @@ package us.dot.its.jpo.ode.mec.deposit.config.mqtt;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.integration.mqtt.core.ClientManager;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
+import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
 import us.dot.its.jpo.ode.mec.deposit.models.mb.mqtt.MbMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.LoadedProvider;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.MessageTopic;
+import us.dot.its.jpo.ode.mec.deposit.provider.MessageNotSentException;
 import us.dot.its.jpo.ode.mec.deposit.provider.MqttProvidersProperties;
 import us.dot.its.jpo.ode.mec.deposit.provider.ProviderRegistry;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
@@ -55,6 +62,13 @@ class MqttBrokerConfigurationTest {
 
     ObjectProvider<EtxMqttPublishService> etxProvider = mock(ObjectProvider.class);
     when(etxProvider.getObject()).thenReturn(mock(EtxMqttPublishService.class));
+    ClientManager<IMqttAsyncClient, MqttConnectOptions> etxManager = mock(ClientManager.class);
+    IMqttAsyncClient etxClient = mock(IMqttAsyncClient.class);
+    when(etxManager.getClient()).thenReturn(null, etxClient);
+    when(etxClient.isConnected()).thenReturn(true);
+    ObjectProvider<ClientManager<IMqttAsyncClient, MqttConnectOptions>> etxManagerProvider =
+        mock(ObjectProvider.class);
+    when(etxManagerProvider.getObject()).thenReturn(etxManager);
 
     MbMqttProperties mb = new MbMqttProperties();
     mb.setEnabled(true);
@@ -64,11 +78,15 @@ class MqttBrokerConfigurationTest {
 
     MqttBrokerConfiguration config = new MqttBrokerConfiguration();
     MultiBrokerPublishService service = config.multiBrokerPublishService(
-        registry, new MqttProvidersProperties(), etxProvider,
+        registry, new MqttProvidersProperties(), etxProvider, etxManagerProvider,
         new EtxMqttProperties(), mb, new SimpleMeterRegistry());
 
     try {
       assertEquals(3, service.getPublishers().size());
+      BrokerPublishPayload payload = new BrokerPublishPayload(Set.of("t"), new byte[] {1});
+      assertThrows(MessageNotSentException.class,
+          () -> service.getPublishers().get(0).publish(payload, false));
+      assertEquals(Set.of("t"), service.getPublishers().get(0).publish(payload, false));
     } finally {
       service.close();
     }

@@ -110,6 +110,22 @@ class ProviderMqttClientTest {
     assertFalse(settings.toString().contains("-x"));
   }
 
+  @Test
+  void invalidTopicRecordsErrorDropAndBrokerCloseDisconnects() throws Exception {
+    try (FakeBroker broker = new FakeBroker();
+        ProviderMqttClient client = client(broker.port(), 100)) {
+      await(client::isConnected);
+
+      var e = assertThrows(MessageNotSentException.class,
+          () -> client.publish("bad/#", new byte[] {1}, false));
+      assertEquals("error", e.getMessage());
+      assertEquals(1, dropped("error"));
+
+      broker.close();
+      await(() -> !client.isConnected());
+    }
+  }
+
   /** Accepts connections and records the body of each packet by type. */
   private static final class FakeBroker implements AutoCloseable {
     private final ServerSocket server;
