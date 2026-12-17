@@ -57,8 +57,8 @@ class MqttBrokerConfigurationTest {
         "av", "tcp://127.0.0.1:1", "user", "pass", Map.of());
     LoadedProvider bad = new LoadedProvider(
         "broken", "not-a-valid-uri", null, null, Map.of());
-    LoadedProvider apiMb = new LoadedProvider(
-        "mb", "tcp://127.0.0.1:1", null, null, Map.of());
+    LoadedProvider apiMb = mock(LoadedProvider.class);
+    when(apiMb.key()).thenReturn("mb");
     when(registry.getProviders()).thenReturn(List.of(etx, good, bad, apiMb));
 
     ObjectProvider<EtxMqttPublishService> etxProvider = mock(ObjectProvider.class);
@@ -84,6 +84,7 @@ class MqttBrokerConfigurationTest {
         new EtxMqttProperties(), mb, new SimpleMeterRegistry());
 
     try {
+      org.mockito.Mockito.verify(apiMb, org.mockito.Mockito.never()).brokerUri();
       assertEquals(3, service.getPublishers().size());
       BrokerPublishPayload payload = new BrokerPublishPayload(Set.of("t"), new byte[] {1});
       BrokerPublisher publisher = service.getPublishers().get(0);

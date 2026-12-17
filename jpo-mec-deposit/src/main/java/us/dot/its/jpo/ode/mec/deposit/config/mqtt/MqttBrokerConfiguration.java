@@ -62,6 +62,9 @@ public class MqttBrokerConfiguration {
       MeterRegistry meterRegistry) {
     List<BrokerPublisher> publishers = new ArrayList<>();
     for (LoadedProvider provider : providerRegistry.getProviders()) {
+      if (mbMqttProperties.isEnabled() && MB.equals(provider.key())) {
+        continue;
+      }
       if (provider.isEtx()) {
         ClientManager<IMqttAsyncClient, MqttConnectOptions> manager = etxManager.getObject();
         publishers.add(
@@ -75,7 +78,6 @@ public class MqttBrokerConfiguration {
       }
     }
     if (mbMqttProperties.isEnabled()) {
-      publishers.removeIf(publisher -> publisher.provider().equals(MB));
       add(publishers, mbTopics(mbMqttProperties.getPrecision()), settings(mbMqttProperties),
           meterRegistry);
     }
