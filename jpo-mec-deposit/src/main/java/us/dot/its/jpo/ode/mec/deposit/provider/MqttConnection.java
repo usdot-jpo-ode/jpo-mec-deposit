@@ -47,19 +47,4 @@ interface MqttConnection {
     /** The broker received the message but refused it. Only reported by MQTT 5 at QoS 1 or 2. */
     void refused(@Nullable String topic, String reason);
   }
-
-  /** An operation failed. */
-  class MqttConnectionException extends Exception {
-    MqttConnectionException(Exception cause) {
-      // Paho's own message says little if it wraps another exception.
-      super(cause.getCause() == null ? cause.getMessage() : cause.getCause().toString(), cause);
-    }
-  }
-
-  /** Too many messages are still being sent. */
-  final class QueueFullException extends MqttConnectionException {
-    QueueFullException(Exception cause) {
-      super(cause);
-    }
-  }
 }
