@@ -53,21 +53,29 @@ public final class ProviderTopicBuilder {
 
     String[] levels = template.topic().split("/", -1);
     for (int i = 0; i < levels.length; i++) {
-      if (levels[i].equals(symbol)) {
-        String path = geohashPath(target, precision);
-        if (path == null) {
-          return Optional.empty();
-        }
-        levels[i] = path;
-      } else if ("MAP".equals(template.messageType()) && levels[i].equals("mapDeploymentId")) {
-        // Direct MAP feeds are live only. Never let them replace stored geometry.
-        levels[i] = target.mapDeploymentId() > 0 ? Long.toString(target.mapDeploymentId()) : "live";
-      } else if (levels[i].equals(PACKET_ID_LEVEL)) {
-        levels[i] = packetId == null ? NO_PACKET_ID : packetId;
+      String resolved = resolveLevel(levels[i], template, target, symbol, precision, packetId);
+      if (resolved == null) {
+        return Optional.empty();
       }
+      levels[i] = resolved;
     }
     String topic = String.join("/", levels);
     return NOT_PUBLISHABLE.matcher(topic).find() ? Optional.empty() : Optional.of(topic);
+  }
+
+  private static @Nullable String resolveLevel(String level, MessageTopic template,
+      MessageTarget target, String symbol, int precision, @Nullable String packetId) {
+    if (level.equals(symbol)) {
+      return geohashPath(target, precision);
+    }
+    if ("MAP".equals(template.messageType()) && level.equals("mapDeploymentId")) {
+      // Direct MAP feeds are live only. Never let them replace stored geometry.
+      return target.mapDeploymentId() > 0 ? Long.toString(target.mapDeploymentId()) : "live";
+    }
+    if (level.equals(PACKET_ID_LEVEL)) {
+      return packetId == null ? NO_PACKET_ID : packetId;
+    }
+    return level;
   }
 
   private static String geohashPath(MessageTarget target, int precision) {

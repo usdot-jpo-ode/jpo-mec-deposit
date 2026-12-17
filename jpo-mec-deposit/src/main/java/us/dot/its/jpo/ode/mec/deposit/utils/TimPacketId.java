@@ -42,10 +42,11 @@ public final class TimPacketId {
       // Open-type length determinant; fragmented (11) messages are far larger than a TIM.
       if (in.read(1) == 0) {
         in.read(7);
-      } else if (in.read(1) == 0) {
-        in.read(14);
       } else {
-        return Optional.empty();
+        if (in.read(1) != 0) {
+          return Optional.empty();
+        }
+        in.read(14);
       }
       in.read(1); // TravelerInformation extension bit
       final boolean hasTimeStamp = in.read(1) == 1;
