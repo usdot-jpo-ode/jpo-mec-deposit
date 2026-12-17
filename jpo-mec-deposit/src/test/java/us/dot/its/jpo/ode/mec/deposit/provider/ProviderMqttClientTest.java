@@ -15,11 +15,13 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 class ProviderMqttClientTest {
@@ -37,12 +39,9 @@ class ProviderMqttClientTest {
     return counter == null ? 0 : counter.count();
   }
 
-  private static void await(BooleanSupplier condition) throws InterruptedException {
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-    while (!condition.getAsBoolean()) {
-      assertTrue(System.nanoTime() < deadline, "timed out");
-      Thread.sleep(10);
-    }
+  private static void await(BooleanSupplier condition) {
+    Awaitility.await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(10))
+        .until(condition::getAsBoolean);
   }
 
   @Test
@@ -103,10 +102,11 @@ class ProviderMqttClientTest {
 
   /** Accepts connections and records the body of each packet by type. */
   private static final class FakeBroker implements AutoCloseable {
-    private final ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("localhost"));
+    private final ServerSocket server;
     private final BlockingQueue<byte[]> packets = new LinkedBlockingQueue<>();
 
     FakeBroker() throws IOException {
+      this.server = new ServerSocket(0, 5, InetAddress.getByName("localhost"));
       Thread thread = new Thread(this::serve);
       thread.setDaemon(true);
       thread.start();
