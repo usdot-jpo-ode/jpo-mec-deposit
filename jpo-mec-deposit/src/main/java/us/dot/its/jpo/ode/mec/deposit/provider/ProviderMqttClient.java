@@ -114,7 +114,7 @@ public class ProviderMqttClient implements AutoCloseable {
       throw dropped("rate_limit");
     }
     if (mqttClient.getPendingDeliveryTokens().length >= MAX_PENDING) {
-      throw dropped("queue_full");
+      throw dropped("max_pending");
     }
     try {
       MqttMessage message = new MqttMessage(payload);

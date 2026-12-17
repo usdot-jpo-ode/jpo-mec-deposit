@@ -202,7 +202,7 @@ See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER
 | Metric | Meaning |
 | --- | --- |
 | `mec-deposit.mqtt.publish{broker,outcome}` | Messages sent to a provider, or not |
-| `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `queue_full` or `error` |
+| `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `max_pending` or `error` |
 | `mec-deposit.provider.mqtt.skipped{provider,message.type}` | No usable topic or payload format |
 | `mec-deposit.provider.mqtt.format.mismatch{provider,message.type}` | Sent, but signed when it should be unsigned or the reverse |
 
