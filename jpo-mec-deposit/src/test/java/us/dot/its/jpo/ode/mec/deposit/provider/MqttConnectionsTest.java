@@ -26,6 +26,7 @@ import org.eclipse.paho.mqttv5.client.MqttActionListener;
 import org.eclipse.paho.mqttv5.client.MqttCallback;
 import org.eclipse.paho.mqttv5.client.MqttClientException;
 import org.eclipse.paho.mqttv5.client.MqttDisconnectResponse;
+import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.BrokerPublishPayload;
@@ -83,7 +84,7 @@ class MqttConnectionsTest {
     assertTrue(conn.isConnected());
     assertEquals(2, conn.pendingCount());
 
-    conn.publish("a/b", new byte[] {1}, 1, false);
+    conn.publish("a/b", new byte[] {1}, 1, false, null);
     ArgumentCaptor<IMqttActionListener> dlCaptor =
         ArgumentCaptor.forClass(IMqttActionListener.class);
     verify(client).publish(anyString(), any(byte[].class), anyInt(), anyBoolean(),
@@ -97,13 +98,14 @@ class MqttConnectionsTest {
         org.eclipse.paho.client.mqttv3.MqttException.REASON_CODE_MAX_INFLIGHT))
         .when(client).publish(anyString(), any(byte[].class), anyInt(), anyBoolean(),
             isNull(), any());
-    assertThrows(QueueFullException.class, () -> conn.publish("a/b", new byte[] {1}, 1, false));
+    assertThrows(QueueFullException.class,
+        () -> conn.publish("a/b", new byte[] {1}, 1, false, null));
 
     doThrow(new IllegalArgumentException("bad topic"))
         .when(client).publish(anyString(), any(byte[].class), anyInt(), anyBoolean(),
             isNull(), any());
     assertThrows(MqttConnectionException.class,
-        () -> conn.publish("a/#", new byte[] {1}, 1, false));
+        () -> conn.publish("a/#", new byte[] {1}, 1, false, null));
 
     // isConnected() returns false on second call -> skips disconnect
     conn.close();
@@ -161,11 +163,10 @@ class MqttConnectionsTest {
     assertTrue(conn.isConnected());
     assertEquals(3, conn.pendingCount());
 
-    conn.publish("a/b", new byte[] {1}, 1, true);
+    conn.publish("a/b", new byte[] {1}, 1, true, 60L);
     ArgumentCaptor<MqttActionListener> dlCaptor =
         ArgumentCaptor.forClass(MqttActionListener.class);
-    verify(client).publish(anyString(), any(byte[].class), anyInt(), anyBoolean(),
-        isNull(), dlCaptor.capture());
+    verify(client).publish(anyString(), any(MqttMessage.class), isNull(), dlCaptor.capture());
     MqttActionListener dl = dlCaptor.getValue();
 
     IMqttToken okNull = mock(IMqttToken.class);
@@ -195,15 +196,14 @@ class MqttConnectionsTest {
 
     doThrow(new org.eclipse.paho.mqttv5.common.MqttException(
         MqttClientException.REASON_CODE_MAX_INFLIGHT))
-        .when(client).publish(anyString(), any(byte[].class), anyInt(), anyBoolean(),
-            isNull(), any());
-    assertThrows(QueueFullException.class, () -> conn.publish("a/b", new byte[] {1}, 1, false));
+        .when(client).publish(anyString(), any(MqttMessage.class), isNull(), any());
+    assertThrows(QueueFullException.class,
+        () -> conn.publish("a/b", new byte[] {1}, 1, false, null));
 
     doThrow(new IllegalArgumentException("bad"))
-        .when(client).publish(anyString(), any(byte[].class), anyInt(), anyBoolean(),
-            isNull(), any());
+        .when(client).publish(anyString(), any(MqttMessage.class), isNull(), any());
     assertThrows(MqttConnectionException.class,
-        () -> conn.publish("a/b", new byte[] {1}, 1, false));
+        () -> conn.publish("a/b", new byte[] {1}, 1, false, null));
 
     conn.close();
     verify(client).disconnect(anyLong());
@@ -216,9 +216,12 @@ class MqttConnectionsTest {
         new ProviderResponse.Mqtt("STATIC", "h", "MQTT", 1883, false, "NONE");
     assertNull(mqtt.version());
 
-    BrokerPublishPayload withQos = new BrokerPublishPayload(Set.of("t"), new byte[] {1}, 1);
-    BrokerPublishPayload same = new BrokerPublishPayload(Set.of("t"), new byte[] {1}, 1);
-    BrokerPublishPayload diffQos = new BrokerPublishPayload(Set.of("t"), new byte[] {1}, 0);
+    BrokerPublishPayload withQos =
+        new BrokerPublishPayload(Set.of("t"), new byte[] {1}, 1, false, null, false, null);
+    BrokerPublishPayload same =
+        new BrokerPublishPayload(Set.of("t"), new byte[] {1}, 1, false, null, false, null);
+    BrokerPublishPayload diffQos =
+        new BrokerPublishPayload(Set.of("t"), new byte[] {1}, 0, false, null, false, null);
     assertEquals(withQos, same);
     assertEquals(withQos.hashCode(), same.hashCode());
     assertNotEquals(withQos, diffQos);
