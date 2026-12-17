@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -69,7 +71,7 @@ class MqttBrokerConfigurationTest {
         new EtxMqttProperties(), mb, new SimpleMeterRegistry());
 
     try {
-      org.mockito.Mockito.verify(apiMb, org.mockito.Mockito.never()).brokerUri();
+      verify(apiMb, never()).brokerUri();
       assertEquals(3, service.getPublishers().size());
     } finally {
       service.close();

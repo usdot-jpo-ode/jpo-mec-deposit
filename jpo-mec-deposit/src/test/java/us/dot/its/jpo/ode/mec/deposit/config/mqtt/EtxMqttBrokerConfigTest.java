@@ -28,7 +28,7 @@ class EtxMqttBrokerConfigTest {
   @Test
   void skipsRegistrationAndCreatesNonAutoStartClientWhenEtxUnavailable() {
     PartnerTokenManager tokenManager = mock(PartnerTokenManager.class);
-    PartnerClient etxApi = mock(PartnerClient.class);
+    final PartnerClient etxApi = mock(PartnerClient.class);
     ProviderRegistry registry = mock(ProviderRegistry.class);
     when(registry.contains(LoadedProvider.ETX)).thenReturn(false);
 
@@ -53,7 +53,7 @@ class EtxMqttBrokerConfigTest {
   @Test
   void initAndRefreshSucceedAndFailWhenEtxAvailable() throws Exception {
     PartnerTokenManager tokenManager = mock(PartnerTokenManager.class);
-    PartnerClient etxApi = mock(PartnerClient.class);
+    final PartnerClient etxApi = mock(PartnerClient.class);
     ProviderRegistry registry = mock(ProviderRegistry.class);
     when(registry.contains(LoadedProvider.ETX)).thenReturn(true);
     when(tokenManager.getValidToken()).thenReturn("tok");
