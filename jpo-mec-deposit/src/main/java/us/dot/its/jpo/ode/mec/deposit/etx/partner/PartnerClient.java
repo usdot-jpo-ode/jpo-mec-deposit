@@ -3,6 +3,7 @@ package us.dot.its.jpo.ode.mec.deposit.etx.partner;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -341,6 +342,10 @@ public class PartnerClient {
     }
   }
 
+  private static boolean sameCoordinate(@Nullable BigDecimal saved, @Nullable BigDecimal current) {
+    return saved != null && current != null && saved.compareTo(current) == 0;
+  }
+
   /**
    * Checks if there is a valid registration at the given path.
    *
@@ -361,8 +366,8 @@ public class PartnerClient {
             && configData.getNetworkType().equals(partnerApiProperties.getNetworkType())
             && configData.getClientType().equals(etxProperties.getClientType())
             && configData.getClientSubType().equals(etxProperties.getClientSubType())
-            && configData.getMecLatitude().equals(partnerApiProperties.getMecLatitude())
-            && configData.getMecLongitude().equals(partnerApiProperties.getMecLongitude())) {
+            && sameCoordinate(configData.getMecLatitude(), partnerApiProperties.getMecLatitude())
+            && sameCoordinate(configData.getMecLongitude(), partnerApiProperties.getMecLongitude())) {
           valid = true;
         }
       } catch (IOException e) {

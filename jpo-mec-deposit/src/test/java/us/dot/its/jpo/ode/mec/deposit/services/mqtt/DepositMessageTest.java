@@ -23,9 +23,9 @@ class DepositMessageTest {
         EtxMessageType.BSM, new byte[] {1, 2, 3}, now, 39.0, -104.0, targets, topics);
     DepositMessage same = new DepositMessage(
         EtxMessageType.BSM, new byte[] {1, 2, 3}, now, 39.0, -104.0, targets, topics);
-    DepositMessage diffBytes = new DepositMessage(
+    final DepositMessage diffBytes = new DepositMessage(
         EtxMessageType.BSM, new byte[] {4, 5}, now, 39.0, -104.0, targets, topics);
-    DepositMessage nullBytes = new DepositMessage(
+    final DepositMessage nullBytes = new DepositMessage(
         EtxMessageType.TIM, null, now, null, null, targets, topics);
 
     assertEquals(first, first);

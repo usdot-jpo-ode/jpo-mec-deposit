@@ -13,9 +13,9 @@ class BrokerPublishPayloadTest {
   void equalsHashCodeAndToStringComparePayloadByContent() {
     BrokerPublishPayload first = new BrokerPublishPayload(Set.of("a"), new byte[] {1, 2});
     BrokerPublishPayload same = new BrokerPublishPayload(Set.of("a"), new byte[] {1, 2});
-    BrokerPublishPayload diffPayload = new BrokerPublishPayload(Set.of("a"), new byte[] {3});
-    BrokerPublishPayload diffTopics = new BrokerPublishPayload(Set.of("b"), new byte[] {1, 2});
-    BrokerPublishPayload nullPayload = new BrokerPublishPayload(Set.of("a"), null);
+    final BrokerPublishPayload diffPayload = new BrokerPublishPayload(Set.of("a"), new byte[] {3});
+    final BrokerPublishPayload diffTopics = new BrokerPublishPayload(Set.of("b"), new byte[] {1, 2});
+    final BrokerPublishPayload nullPayload = new BrokerPublishPayload(Set.of("a"), null);
 
     assertEquals(first, first);
     assertEquals(first, same);
