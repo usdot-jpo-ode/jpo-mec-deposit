@@ -33,8 +33,8 @@ class DepositMessageTest {
     assertEquals(first.hashCode(), same.hashCode());
     assertNotEquals(first, diffBytes);
     assertNotEquals(first, nullBytes);
-    assertNotEquals(first, null);
-    assertNotEquals(first, "other");
+    assertNotEquals(null, first);
+    assertNotEquals("other", first);
     assertTrue(first.toString().contains("3 bytes"));
     assertTrue(nullBytes.toString().contains("message=null"));
   }

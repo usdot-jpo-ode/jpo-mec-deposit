@@ -54,7 +54,8 @@ class MqttBrokerConfigurationTest {
     when(registry.getProviders()).thenReturn(List.of(etx, good, bad, apiMb));
 
     ObjectProvider<EtxMqttPublishService> etxProvider = mock(ObjectProvider.class);
-    when(etxProvider.getObject()).thenReturn(mock(EtxMqttPublishService.class));
+    EtxMqttPublishService etxPublishService = mock(EtxMqttPublishService.class);
+    when(etxProvider.getObject()).thenReturn(etxPublishService);
 
     MbMqttProperties mb = new MbMqttProperties();
     mb.setEnabled(true);
