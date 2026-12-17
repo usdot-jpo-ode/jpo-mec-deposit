@@ -20,7 +20,20 @@ final class RetainedWrites {
     void send(String topic, byte[] payload, int qos, @Nullable Long expiry);
   }
 
-  private record Write(byte[] payload, int qos, Instant queued, @Nullable Long expiry) {}
+  private static final class Write {
+    private final byte[] payload;
+    private final int qos;
+    private final Instant queued;
+    @Nullable
+    private final Long expiry;
+
+    private Write(byte[] payload, int qos, Instant queued, @Nullable Long expiry) {
+      this.payload = payload.clone();
+      this.qos = qos;
+      this.queued = queued;
+      this.expiry = expiry;
+    }
+  }
 
   RetainedWrites(Clock clock, Sender sender, Runnable discarded) {
     this.clock = clock;
@@ -36,7 +49,7 @@ final class RetainedWrites {
       if (pending.size() == CAPACITY) {
         discarded.run();
       } else {
-        pending.put(topic, new Write(payload.clone(), qos, clock.instant(), expiry));
+        pending.put(topic, new Write(payload, qos, clock.instant(), expiry));
       }
       throw e;
     }
@@ -49,12 +62,12 @@ final class RetainedWrites {
     while (entries.hasNext()) {
       var entry = entries.next();
       Write write = entry.getValue();
-      Duration age = Duration.between(write.queued(), clock.instant());
-      Long expiry = remaining(write.expiry(), age);
+      Duration age = Duration.between(write.queued, clock.instant());
+      Long expiry = remaining(write.expiry, age);
       if (age.compareTo(WINDOW) >= 0 || (expiry != null && expiry <= 0)) {
         entries.remove();
         discarded.run();
-      } else if (!blocked && (!throttled || write.payload().length == 0)) {
+      } else if (!blocked && (!throttled || write.payload.length == 0)) {
         String failure = attempt(entry.getKey(), write, expiry);
         if (failure == null) {
           entries.remove();
@@ -68,7 +81,7 @@ final class RetainedWrites {
 
   private @Nullable String attempt(String topic, Write write, @Nullable Long expiry) {
     try {
-      sender.send(topic, write.payload(), write.qos(), expiry);
+      sender.send(topic, write.payload, write.qos, expiry);
       return null;
     } catch (MessageNotSentException e) {
       return e.getMessage();
