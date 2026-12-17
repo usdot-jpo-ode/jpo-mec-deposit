@@ -64,7 +64,7 @@ class MqttConnectionsTest {
     when(client.getPendingDeliveryTokens()).thenReturn(new IMqttDeliveryToken[2]);
 
     MqttConnection.Listener listener = mock(MqttConnection.Listener.class);
-    MqttV3Connection conn = new MqttV3Connection(client, settings("tcp://h:1883"), 10, listener);
+    final MqttV3Connection conn = new MqttV3Connection(client, settings("tcp://h:1883"), 10, listener);
 
     ArgumentCaptor<MqttCallbackExtended> cbCaptor =
         ArgumentCaptor.forClass(MqttCallbackExtended.class);
@@ -129,7 +129,7 @@ class MqttConnectionsTest {
     when(client.getPendingTokens()).thenReturn(new IMqttToken[3]);
 
     MqttConnection.Listener listener = mock(MqttConnection.Listener.class);
-    MqttV5Connection conn = new MqttV5Connection(client, settings("tcp://h:1883"), listener);
+    final MqttV5Connection conn = new MqttV5Connection(client, settings("tcp://h:1883"), listener);
 
     ArgumentCaptor<MqttCallback> cbCaptor = ArgumentCaptor.forClass(MqttCallback.class);
     verify(client).setCallback(cbCaptor.capture());
