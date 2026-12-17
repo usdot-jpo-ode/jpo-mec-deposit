@@ -69,7 +69,7 @@ public class MultiBrokerPublishService implements AutoCloseable {
         counter("failure", provider).increment();
         log.error("MQTT publish failed for provider {}: {}", provider, e.getMessage(), e);
         if (publishers.size() == 1) {
-          throw new MqttFanoutException(attempted, e);
+          throw new MqttFanoutException(provider, attempted, e);
         }
         failures.put(provider.toUpperCase(Locale.ROOT), String.valueOf(e.getMessage()));
       }

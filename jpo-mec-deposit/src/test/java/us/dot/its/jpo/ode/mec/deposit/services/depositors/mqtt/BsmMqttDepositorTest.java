@@ -205,6 +205,27 @@ class BsmMqttDepositorTest {
   }
 
   @Test
+  void onlyEtxResultsAffectRegistrationRecovery() {
+    EtxRegistrationRefreshService refresh = mock(EtxRegistrationRefreshService.class);
+    ReflectionTestUtils.setField(depositor, "refreshService", refresh);
+    report(Set.of("AV"), Map.of());
+    verifyNoInteractions(refresh);
+    report(Set.of("ETX"), Map.of("AV", "disconnected"));
+    verify(refresh).recordSuccess();
+    report(Set.of("AV"), Map.of("ETX", "disconnected"));
+    verify(refresh).recordFailure();
+    report(Set.of(), Map.of("ETX", "disconnected", "AV", "disconnected"));
+    verify(refresh, org.mockito.Mockito.times(2)).recordFailure();
+    org.mockito.Mockito.verifyNoMoreInteractions(refresh);
+  }
+
+  private void report(Set<String> targets, Map<String, String> failures) {
+    ReflectionTestUtils.invokeMethod(depositor, "handleResult",
+        new MqttFanoutPublishResult(targets, Set.of("topic"), failures),
+        Instant.now().toString(), LocalDateTime.now(), "00", EtxMessageType.BSM);
+  }
+
+  @Test
   void droppedMessageIsReportedAsNotSent() throws JsonProcessingException {
     OdeMessageFrameData bsmData = objectMapper.readValue(sampleBsmJson, OdeMessageFrameData.class);
     bsmData.getMetadata().setOdeReceivedAt(Instant.now().toString());

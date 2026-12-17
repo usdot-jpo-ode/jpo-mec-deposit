@@ -187,6 +187,8 @@ Messages are never signed here. A provider that expects signed messages (NMI) ge
 
 #### Which messages go to which provider
 
+Only ETX successes reset its registration failure count. ETX disconnections and publish failures advance it even if another provider succeeds. Skips and local throttling leave it unchanged.
+
 Depositors consume ODE topics (BSM, PSM, SPAT, TIM, MAP, SDSM) and geohash-routed messages. `DEPOSITORS_*` variables, such as `DEPOSITORS_PSM_MQTT_ENABLED`, turn each one on or off for all providers. To override one provider, use `ETX_MQTT_BROKERS_ETX_DEPOSITORS_*`, `NMI_MQTT_BROKERS_NMI_DEPOSITORS_*`, `AV_MQTT_BROKERS_AV_DEPOSITORS_*` or `MB_MQTT_BROKERS_MB_DEPOSITORS_*`. A message type with no publish topic in the API is skipped for that provider.
 
 In topics, the geohash symbol (`@`) becomes the message's geohash, one character per level. For example, `MAP/unsigned/J2735/DDOT/@` becomes `MAP/unsigned/J2735/DDOT/d/p/s/b/v/1/p`. SPAT has no location of its own, so it is published once a MAP for its intersection has arrived.

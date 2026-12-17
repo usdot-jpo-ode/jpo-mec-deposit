@@ -61,13 +61,10 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
   @Override
   protected void handleProcessingError(Exception e, Set<String> topics, long odeReceivedAtMillis,
       String asn1Hex) {
-    if (refreshService != null) {
-      boolean refreshTriggered = refreshService.recordFailure();
-      if (refreshTriggered) {
-        log.warn("Registration refresh was triggered due to MQTT publish failures");
-      }
-    }
     if (e instanceof MqttFanoutException fanoutException) {
+      if (refreshService != null && "ETX".equalsIgnoreCase(fanoutException.getProvider())) {
+        refreshService.recordFailure();
+      }
       topics = fanoutException.getTopics();
     }
     super.handleProcessingError(e, topics, odeReceivedAtMillis, asn1Hex);
@@ -75,14 +72,19 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
 
   /**
    * Reports the outcome of publishing a message: a success if it was sent to at least one provider.
-   * Dropped messages don't count toward refreshing the ETX registration, which wouldn't help.
+   * Only ETX outcomes affect registration recovery. Throttling is local to the publisher.
    */
   protected void handleResult(MqttFanoutPublishResult result, String odeReceivedAt,
       LocalDateTime depositedAt, String asn1Hex, EtxMessageType type) {
-    if (!result.mqttBrokerTargets().isEmpty()) {
-      if (refreshService != null) {
+    if (refreshService != null) {
+      if (result.mqttBrokerTargets().contains("ETX")) {
         refreshService.recordSuccess();
+      } else if (result.failures().containsKey("ETX")
+          && !"rate_limit".equals(result.failures().get("ETX"))) {
+        refreshService.recordFailure();
       }
+    }
+    if (!result.mqttBrokerTargets().isEmpty()) {
       handleProcessingSuccess(result.topics(), odeReceivedAt, depositedAt, asn1Hex,
           result.mqttBrokerTargets(), type);
       return;
