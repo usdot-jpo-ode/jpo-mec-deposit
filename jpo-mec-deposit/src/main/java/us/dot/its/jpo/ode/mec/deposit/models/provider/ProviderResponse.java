@@ -11,6 +11,8 @@ public record ProviderResponse(String key, Boolean enabled, Mqtt mqtt, String cr
 
   /**
    * Connection settings. Host, protocol, port and TLS are only set for STATIC providers.
+   * Generic providers use NONE or USERNAME_PASSWORD authentication. ETX_CONNECTION
+   * obtains credentials through registration. Protocols are tcp, ssl, ws and wss.
    * {@code version} is {@code V3_1_1} or {@code V5}, or null if the API doesn't serve it.
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
