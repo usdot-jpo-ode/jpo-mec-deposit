@@ -117,8 +117,14 @@ public class EtxMqttBrokerConfig {
   @Bean
   public ClientManager<IMqttAsyncClient, MqttConnectOptions> clientManager() {
     if (!etxAvailable()) {
-      // The flows below need a client manager, but this one never connects.
-      return new Mqttv3ClientManager("tcp://etx-unavailable:1883", "unused") {
+      // ETX was requested but did not load. The flows still need a manager, and
+      // Spring Integration requires a URI even when the manager cannot start.
+      return new Mqttv3ClientManager("tcp://etx.invalid:1883", "unused") {
+        @Override
+        public void start() {
+          // Explicit lifecycle starts must never connect to the placeholder.
+        }
+
         @Override
         public boolean isAutoStartup() {
           return false;

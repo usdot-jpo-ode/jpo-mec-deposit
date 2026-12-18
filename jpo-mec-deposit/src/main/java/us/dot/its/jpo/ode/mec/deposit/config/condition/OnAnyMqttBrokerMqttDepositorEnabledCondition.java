@@ -17,6 +17,8 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  */
 public class OnAnyMqttBrokerMqttDepositorEnabledCondition implements Condition {
 
+  // The legacy etx prefix groups local depositor switches for all providers.
+  // Broker addresses and credentials are loaded separately from the API.
   private static final String BROKERS = "mec-deposit.etx.mqtt-brokers";
   private static final String PREFIX = BROKERS + ".";
   private static final String DEFAULT_PROFILE = "default";
