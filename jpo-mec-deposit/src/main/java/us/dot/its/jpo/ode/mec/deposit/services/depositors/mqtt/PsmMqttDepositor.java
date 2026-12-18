@@ -109,7 +109,7 @@ public class PsmMqttDepositor extends AbstractMqttDepositor {
       handleProcessingSuccess(fanout.topics(), odeReceivedAt, depositedAt, asn1Hex,
           fanout.mqttBrokerTargets());
     } catch (Exception e) {
-      handleProcessingError(e, null,
+      handleProcessingError(e,
           odeReceivedAt != null ? Instant.parse(odeReceivedAt).toEpochMilli() : 0, asn1Hex);
     }
   }

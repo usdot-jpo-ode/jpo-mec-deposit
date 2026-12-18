@@ -228,6 +228,7 @@ class TimMqttDepositorTest {
 
     verify(kafkaTemplate).send(eq("test-metrics-topic"),
         argThat(metricsJson -> metricsJson.contains("\"success\":false")
+            && metricsJson.contains("\"topics\":[\"test-topic\"]")
             && metricsJson.contains("\"errorMessage\":\"MQTT publish failed\"")));
 
     double errorCount =

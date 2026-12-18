@@ -71,7 +71,7 @@ public class TimApiDepositor extends AbstractApiDepositor {
 
       handleProcessingSuccess(null, odeReceivedAt, depositedAt, asn1Hex);
     } catch (Exception e) {
-      handleProcessingError(e, null,
+      handleProcessingError(e,
           odeReceivedAt != null ? Instant.parse(odeReceivedAt).toEpochMilli() : 0, asn1Hex);
     }
   }

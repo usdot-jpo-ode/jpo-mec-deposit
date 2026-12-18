@@ -16,7 +16,6 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxMessageType;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.EtxRegistrationRefreshService;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
-import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MqttFanoutException;
 import us.dot.its.jpo.ode.mec.deposit.utils.PositionConversionUtil;
 
 /**
@@ -51,23 +50,18 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
    * Overrides the parent's error handling to also record failures with the refresh service.
    *
    * @param e The exception that occurred
-   * @param topics The topics that were attempted
    * @param odeReceivedAtMillis The timestamp when the message was received
    * @param asn1Hex The ASN.1 hex string
    */
   @Override
-  protected void handleProcessingError(Exception e, Set<String> topics, long odeReceivedAtMillis,
-      String asn1Hex) {
+  protected void handleProcessingError(Exception e, long odeReceivedAtMillis, String asn1Hex) {
     if (refreshService != null) {
       boolean refreshTriggered = refreshService.recordFailure();
       if (refreshTriggered) {
         log.warn("Registration refresh was triggered due to MQTT publish failures");
       }
     }
-    if (e instanceof MqttFanoutException fanoutException) {
-      topics = fanoutException.getTopics();
-    }
-    super.handleProcessingError(e, topics, odeReceivedAtMillis, asn1Hex);
+    super.handleProcessingError(e, odeReceivedAtMillis, asn1Hex);
   }
 
   /**
