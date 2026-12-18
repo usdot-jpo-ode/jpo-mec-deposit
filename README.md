@@ -213,7 +213,7 @@ A TIM that ends the TIM instead is published without retain, then an empty retai
 
 A geohash message with `retain` whose `expiresAt` has passed only clears its topic. The kafka-producer clears a removed deployment this way, sending its message with `expiresAt` 0.
 
-The producer sends retained deployments on startup and change. It does not periodically refresh unchanged deployments. Size both the topic expiry and broker TTL for the full deployment lifetime. If either is shorter, new subscribers can miss an active deployment. A finite TTL cannot cover an indefinite deployment without republishing.
+The producer sends retained deployments on startup and change. It does not periodically refresh unchanged deployments. Set `messageExpirySeconds` to cover the intended deployment lifetime and leave broker-side retained expiry policies unset for these topics. The broker enforces the MQTT 5 Message Expiry Interval sent by jpo-mec-deposit. A shorter topic limit can remove an active deployment before a new subscriber joins. Indefinite deployments need republishing to outlive that limit.
 
 On MQTT 5, the topic expiry also applies to non-retained publications. A cancellation attempts an empty retained clear on every target even when the live cancellation was throttled. Clears bypass the rate limit.
 
