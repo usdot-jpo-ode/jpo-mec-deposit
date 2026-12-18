@@ -1,6 +1,40 @@
 JPO MEC Deposit Release Notes
 ----------------------------
 
+Version 3.0.0
+----------------------------------------
+
+### **Summary**
+
+MQTT providers are now configured in the v2x-app-api instead of environment variables. **This is a breaking release**; follow the upgrade guide below.
+
+- **Providers come from the API**: brokers, credentials, topics, geohash precision and payload formats are loaded once at startup. `MQTT_PROVIDERS` lists the ones to publish to, and a new one needs no code change.
+- **Each provider gets its own topics, payload encoding and broker sign-in** from the API. This fixes AV, which version 2 sent NMI's topics with no username or password.
+- **Only topics listed in the API are published**: other message types are skipped. This can stop NMI MAP, SPAT, TIM and SDSM, so check its topics before upgrading.
+- **ETX registration and connection** use the v3 endpoints.
+- **Metrics**: `mec-deposit.{nmi,av,mb}.mqtt.circuit.skipped` are replaced by `mec-deposit.provider.mqtt.dropped{provider,reason="circuit_open"}`.
+
+### **Upgrade guide**
+
+1. Use a v2x-app-api deployment that has the v3 provider endpoints.
+2. In the API, enable each provider and check that its ACL rules and message topics list the message types to publish. Only BSM and PSM are listed by default. Providers that sign in with a username and password also need their credentials stored.
+3. Give the `ETX_PARTNER_API_USERNAME` account the `DEPOSITOR` role.
+4. Update the environment, then deploy 3.0.0:
+
+| Remove | Replace with |
+| --- | --- |
+| `ETX_ENABLED`, `NMI_MQTT_ENABLED`, `AV_MQTT_ENABLED`, `ETX_MQTT_BROKER_TYPE`, `ETX_MQTT_MULTI_BROKER_ENABLED`, `ETX_MQTT_MULTI_BROKER_TARGETS` | `MQTT_PROVIDERS`, e.g. `etx,nmi,av` |
+| `NMI_MQTT_BROKER_URI`, `AV_MQTT_BROKER_URI`, `NMI_MQTT_PRECISION`, `AV_MQTT_PRECISION` | The provider's settings in the API |
+| `NMI_MQTT_CLIENT_ID`, `AV_MQTT_CLIENT_ID` | `MQTT_CLIENT_ID_PREFIX` (default `jpo-mec-deposit`, which gives the same IDs as before) |
+| `NMI_MQTT_QOS`, `AV_MQTT_QOS` | `MQTT_QOS` |
+| `NMI_MQTT_PUBLISH_RATE`, `AV_MQTT_PUBLISH_RATE` | `MQTT_PUBLISH_RATE` |
+| `NMI_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD`, `AV_MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `MQTT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` |
+| `ETX_MQTT_BROKER_URI`, `ETX_MQTT_USE_TLS`, `ETX_MQTT_USE_REGISTRATION` | Nothing; ETX always registers and uses TLS |
+
+MB now only needs `MB_MQTT_ENABLED`. The per-message toggles (`*_DEPOSITORS_*`) are unchanged. To roll back, redeploy 2.x with its old environment.
+
+----------------------------------------
+
 Version 2.0.0
 ----------------------------------------
 

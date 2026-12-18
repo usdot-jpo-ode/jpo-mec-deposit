@@ -124,6 +124,11 @@ public class PartnerClient {
     }
   }
 
+  private String etxUri(String segment) {
+    return partnerApiProperties.getBaseUri()
+        + String.join("/", "", "prd", "v3", "providers", "etx", segment);
+  }
+
   /**
    * Builds the path to the configuration file based on the certificate path property.
    *
@@ -268,7 +273,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientRegistrationResponse> response =
-          restTemplate.exchange(partnerApiProperties.getBaseUri() + "/prd/v2/registration",
+          restTemplate.exchange(etxUri("registration"),
               HttpMethod.POST, entity, ClientRegistrationResponse.class);
 
       return response.getBody();
@@ -293,7 +298,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientRegistrationGetResponse> response = restTemplate.exchange(
-          partnerApiProperties.getBaseUri() + "/prd/v2/registration?DeviceID=" + deviceID,
+          etxUri("registration") + "?DeviceID=" + deviceID,
           HttpMethod.GET, entity, ClientRegistrationGetResponse.class);
 
       return response.getBody();
@@ -327,7 +332,7 @@ public class PartnerClient {
 
     try {
       ResponseEntity<ClientConnectionResponse> response =
-          restTemplate.exchange(partnerApiProperties.getBaseUri() + "/prd/v2/connection",
+          restTemplate.exchange(etxUri("connection"),
               HttpMethod.POST, entity, ClientConnectionResponse.class);
 
       return response.getBody();
