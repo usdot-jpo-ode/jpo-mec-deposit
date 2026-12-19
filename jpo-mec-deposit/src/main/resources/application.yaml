@@ -246,6 +246,9 @@ mec-deposit:
 
 # microservice actuator
 management:
+  endpoint:
+    health:
+      show-details: never
   endpoints:
     web:
       exposure:
