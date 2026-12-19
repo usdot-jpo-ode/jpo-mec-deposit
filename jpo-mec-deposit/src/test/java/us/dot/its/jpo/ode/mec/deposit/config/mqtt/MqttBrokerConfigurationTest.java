@@ -106,8 +106,8 @@ class MqttBrokerConfigurationTest {
       assertEquals(3, service.getPublishers().size());
       BrokerPublishPayload payload = new BrokerPublishPayload(Set.of("t"), new byte[] {1});
       BrokerPublisher publisher = service.getPublishers().get(0);
-      assertThrows(MessageNotSentException.class, () -> publisher.publish(payload, false));
-      assertEquals(Set.of("t"), publisher.publish(payload, false));
+      assertThrows(MessageNotSentException.class, () -> publisher.publish(payload));
+      assertEquals(Set.of("t"), publisher.publish(payload));
     } finally {
       service.close();
     }

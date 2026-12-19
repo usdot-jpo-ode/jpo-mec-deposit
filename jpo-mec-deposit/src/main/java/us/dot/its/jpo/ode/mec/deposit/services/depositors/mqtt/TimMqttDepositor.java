@@ -36,6 +36,7 @@ import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxBrokerPublisher;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.DepositMessage;
 import us.dot.its.jpo.ode.mec.deposit.services.mqtt.MultiBrokerPublishService;
+import us.dot.its.jpo.ode.mec.deposit.utils.TimRetention;
 import us.dot.its.jpo.ode.mec.deposit.utils.mqtt.EtxMqttTopicBuilder;
 import us.dot.its.jpo.ode.model.OdeMessageFrameData;
 
@@ -81,7 +82,10 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
   }
 
   /**
-   * Listens for TIM messages from Kafka and deposits them to appropriate MQTT topics.
+   * Listens for TIM messages from Kafka and deposits them to appropriate MQTT topics. Where a
+   * provider allows it, the TIM is retained until its last data frame ends. A TIM whose data frames
+   * have all ended, or all have a {@code durationTime} of 0, is published without retain and then
+   * clears the retained TIM on its topics.
    *
    * @param message The TIM message from Kafka in JSON format
    */
@@ -118,8 +122,9 @@ public class TimMqttDepositor extends AbstractMqttDepositor {
           : geohashes.stream().filter(Objects::nonNull).map(MessageTarget::in).toList();
       MqttFanoutPublishResult fanout = multiBrokerPublishService.publish(
           new DepositMessage(messageType, rawMessageBytes, depositedAt.toInstant(ZoneOffset.UTC),
-              null, null, targets, etxTopics),
-          provider -> etxProperties.isMqttDepositorEnabled(provider, "tim"), false);
+              null, null, targets, etxTopics,
+              TimRetention.of(timMsg, depositedAt.toInstant(ZoneOffset.UTC))),
+          provider -> etxProperties.isMqttDepositorEnabled(provider, "tim"));
 
       handleResult(fanout, odeReceivedAt, depositedAt, asn1Hex, messageType);
     } catch (Exception e) {

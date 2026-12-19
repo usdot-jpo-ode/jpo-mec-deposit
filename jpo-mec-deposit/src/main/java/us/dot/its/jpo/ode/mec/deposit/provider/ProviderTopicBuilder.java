@@ -3,6 +3,7 @@ package us.dot.its.jpo.ode.mec.deposit.provider;
 import ch.hsr.geohash.GeoHash;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.springframework.lang.Nullable;
 import org.springframework.util.StringUtils;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.AclRuleResponse.Geohash;
 import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTarget;
@@ -13,6 +14,13 @@ import us.dot.its.jpo.ode.mec.deposit.models.provider.MessageTopicsResponse.Mess
  */
 public final class ProviderTopicBuilder {
   private static final String DEFAULT_SYMBOL = "@";
+  /**
+   * A literal topic level replaced by the message's packet ID, so each TIM gets its own retained
+   * topic. The API rejects undefined {@code {name}} variables, so this is a plain level.
+   */
+  public static final String PACKET_ID_LEVEL = "packetId";
+  /** Replaces {@link #PACKET_ID_LEVEL} when the message has no packet ID. */
+  public static final String NO_PACKET_ID = "none";
   private static final int DEFAULT_PRECISION = 7;
   private static final Pattern NOT_PUBLISHABLE = Pattern.compile("[{}@|+#]|//|^/|/$|^$");
 
@@ -26,6 +34,15 @@ public final class ProviderTopicBuilder {
    *         a topic that can be published to
    */
   public static Optional<String> build(MessageTopic template, MessageTarget target) {
+    return build(template, target, null);
+  }
+
+  /**
+   * Like {@link #build(MessageTopic, MessageTarget)}, also replacing a {@code packetId} level with
+   * {@code packetId}, or with {@code none} if it is null.
+   */
+  public static Optional<String> build(MessageTopic template, MessageTarget target,
+      @Nullable String packetId) {
     if (template.topic() == null) {
       return Optional.empty();
     }
@@ -36,16 +53,29 @@ public final class ProviderTopicBuilder {
 
     String[] levels = template.topic().split("/", -1);
     for (int i = 0; i < levels.length; i++) {
-      if (levels[i].equals(symbol)) {
-        String path = geohashPath(target, precision);
-        if (path == null) {
-          return Optional.empty();
-        }
-        levels[i] = path;
+      String resolved = resolveLevel(levels[i], template, target, symbol, precision, packetId);
+      if (resolved == null) {
+        return Optional.empty();
       }
+      levels[i] = resolved;
     }
     String topic = String.join("/", levels);
     return NOT_PUBLISHABLE.matcher(topic).find() ? Optional.empty() : Optional.of(topic);
+  }
+
+  private static @Nullable String resolveLevel(String level, MessageTopic template,
+      MessageTarget target, String symbol, int precision, @Nullable String packetId) {
+    if (level.equals(symbol)) {
+      return geohashPath(target, precision);
+    }
+    if ("MAP".equals(template.messageType()) && level.equals("mapDeploymentId")) {
+      // Direct MAP feeds are live only. Never let them replace stored geometry.
+      return target.mapDeploymentId() > 0 ? Long.toString(target.mapDeploymentId()) : "live";
+    }
+    if (level.equals(PACKET_ID_LEVEL)) {
+      return packetId == null ? NO_PACKET_ID : packetId;
+    }
+    return level;
   }
 
   private static String geohashPath(MessageTarget target, int precision) {

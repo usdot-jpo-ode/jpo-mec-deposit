@@ -43,8 +43,7 @@ public class MultiBrokerPublishService implements AutoCloseable {
    * @throws MqttFanoutException if publishing fails, other than by dropping the message, and there is
    *         only one active provider
    */
-  public MqttFanoutPublishResult publish(DepositMessage message, Predicate<String> wanted,
-      boolean retain) {
+  public MqttFanoutPublishResult publish(DepositMessage message, Predicate<String> wanted) {
     Set<String> successful = new LinkedHashSet<>();
     Set<String> published = new LinkedHashSet<>();
     Set<String> attempted = new LinkedHashSet<>();
@@ -58,7 +57,7 @@ public class MultiBrokerPublishService implements AutoCloseable {
         Optional<BrokerPublishPayload> payload = publisher.prepare(message);
         if (payload.isPresent() && !payload.get().topics().isEmpty()) {
           attempted.addAll(payload.get().topics());
-          published.addAll(publisher.publish(payload.get(), retain));
+          published.addAll(publisher.publish(payload.get()));
           counter("success", provider).increment();
           successful.add(provider.toUpperCase(Locale.ROOT));
         }
