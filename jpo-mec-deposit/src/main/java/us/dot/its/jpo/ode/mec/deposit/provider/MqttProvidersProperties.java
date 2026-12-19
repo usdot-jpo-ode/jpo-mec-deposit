@@ -16,7 +16,6 @@ import org.springframework.context.annotation.Configuration;
 public class MqttProvidersProperties {
   private List<String> providers = new ArrayList<>();
   private String clientIdPrefix = "jpo-mec-deposit";
-  private int qos = 0;
   private int publishRate = 100;
   private int circuitBreakerFailureThreshold = 10;
 }
