@@ -114,7 +114,7 @@ public class SpatMqttDepositor extends AbstractMqttDepositor {
 
       handleResult(fanout, odeReceivedAt, depositedAt, asn1Hex, messageType);
     } catch (Exception e) {
-      handleProcessingError(e, null,
+      handleProcessingError(e,
           odeReceivedAt != null ? Instant.parse(odeReceivedAt).toEpochMilli() : 0, asn1Hex);
     }
   }

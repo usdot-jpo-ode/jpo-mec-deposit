@@ -2,6 +2,7 @@ package us.dot.its.jpo.ode.mec.deposit.config.mqtt;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -26,7 +27,7 @@ import us.dot.its.jpo.ode.mec.deposit.provider.ProviderRegistry;
 class EtxMqttBrokerConfigTest {
 
   @Test
-  void skipsRegistrationAndCreatesNonAutoStartClientWhenEtxUnavailable() {
+  void skipsRegistrationAndCannotStartClientWhenEtxUnavailable() {
     PartnerTokenManager tokenManager = mock(PartnerTokenManager.class);
     final PartnerClient etxApi = mock(PartnerClient.class);
     ProviderRegistry registry = mock(ProviderRegistry.class);
@@ -43,6 +44,9 @@ class EtxMqttBrokerConfigTest {
 
     ClientManager<IMqttAsyncClient, MqttConnectOptions> cm = config.clientManager();
     assertFalse(cm.isAutoStartup());
+    cm.start();
+    assertFalse(cm.isRunning());
+    assertNull(cm.getClient());
 
     MessageChannel channel = config.mqttOutboundChannel();
     MqttPahoMessageHandler handler = config.mqttOutboundMessageHandler(cm);

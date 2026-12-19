@@ -114,7 +114,7 @@ public class GeohashMqttPublisher extends AbstractMqttDepositor {
 
       handleResult(fanout, depositedInstant.toString(), depositedAt, asn1Hex, type);
     } catch (Exception e) {
-      handleProcessingError(e, null, depositedAt.toInstant(ZoneOffset.UTC).toEpochMilli(),
+      handleProcessingError(e, depositedAt.toInstant(ZoneOffset.UTC).toEpochMilli(),
           asn1Hex);
     }
   }

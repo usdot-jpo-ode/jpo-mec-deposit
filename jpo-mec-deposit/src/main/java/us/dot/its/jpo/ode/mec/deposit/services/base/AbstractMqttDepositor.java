@@ -3,7 +3,6 @@ package us.dot.its.jpo.ode.mec.deposit.services.base;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,20 +53,16 @@ public abstract class AbstractMqttDepositor extends AbstractDepositor {
    * Overrides the parent's error handling to also record failures with the refresh service.
    *
    * @param e The exception that occurred
-   * @param topics The topics that were attempted
    * @param odeReceivedAtMillis The timestamp when the message was received
    * @param asn1Hex The ASN.1 hex string
    */
   @Override
-  protected void handleProcessingError(Exception e, Set<String> topics, long odeReceivedAtMillis,
-      String asn1Hex) {
-    if (e instanceof MqttFanoutException fanoutException) {
-      if (refreshService != null && "ETX".equalsIgnoreCase(fanoutException.getProvider())) {
-        refreshService.recordFailure();
-      }
-      topics = fanoutException.getTopics();
+  protected void handleProcessingError(Exception e, long odeReceivedAtMillis, String asn1Hex) {
+    if (refreshService != null && e instanceof MqttFanoutException fanout
+        && "ETX".equalsIgnoreCase(fanout.getProvider())) {
+      refreshService.recordFailure();
     }
-    super.handleProcessingError(e, topics, odeReceivedAtMillis, asn1Hex);
+    super.handleProcessingError(e, odeReceivedAtMillis, asn1Hex);
   }
 
   /**
