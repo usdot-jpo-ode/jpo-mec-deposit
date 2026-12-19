@@ -187,6 +187,8 @@ Messages are never signed here. A provider that expects signed messages (NMI) ge
 
 #### Which messages go to which provider
 
+Only ETX successes reset its registration failure count. ETX disconnections and publish failures advance it even if another provider succeeds. Skips and local throttling leave it unchanged.
+
 Depositors consume ODE topics (BSM, PSM, SPAT, TIM, MAP, SDSM) and geohash-routed messages. `DEPOSITORS_*` variables, such as `DEPOSITORS_PSM_MQTT_ENABLED`, turn each one on or off for all providers. To override one provider, use `ETX_MQTT_BROKERS_ETX_DEPOSITORS_*`, `NMI_MQTT_BROKERS_NMI_DEPOSITORS_*`, `AV_MQTT_BROKERS_AV_DEPOSITORS_*` or `MB_MQTT_BROKERS_MB_DEPOSITORS_*`. A message type with no publish topic in the API is skipped for that provider.
 
 In topics, the geohash symbol (`@`) becomes the message's geohash, one character per level. For example, `MAP/unsigned/J2735/DDOT/@` becomes `MAP/unsigned/J2735/DDOT/d/p/s/b/v/1/p`. SPAT has no location of its own, so it is published once a MAP for its intersection has arrived.
@@ -199,10 +201,12 @@ See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER
 
 | Metric | Meaning |
 | --- | --- |
-| `mec-deposit.mqtt.publish{broker,outcome}` | Messages handed to a provider's client |
-| `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `queue_full` or `error` |
+| `mec-deposit.mqtt.publish{broker,outcome}` | Messages sent to a provider, or not |
+| `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `max_pending` or `error` |
 | `mec-deposit.provider.mqtt.skipped{provider,message.type}` | No usable topic or payload format |
 | `mec-deposit.provider.mqtt.format.mismatch{provider,message.type}` | Sent, but signed when it should be unsigned or the reverse |
+
+Messages on `METRICS_KAFKA_TOPIC` have `success: true` if the message was sent to at least one provider, and `mqttBrokerTargets` lists which. Otherwise `errorMessage` gives the reason. A broker that refuses a message, for example because the account may not publish to the topic, doesn't report it, so the message still counts as sent.
 
 ### ETX API Deposit
 

@@ -112,8 +112,7 @@ public class SpatMqttDepositor extends AbstractMqttDepositor {
               null, null, targets, etxTopics),
           wanted, false);
 
-      handleProcessingSuccess(fanout.topics(), odeReceivedAt, depositedAt, asn1Hex,
-          fanout.mqttBrokerTargets());
+      handleResult(fanout, odeReceivedAt, depositedAt, asn1Hex, messageType);
     } catch (Exception e) {
       handleProcessingError(e,
           odeReceivedAt != null ? Instant.parse(odeReceivedAt).toEpochMilli() : 0, asn1Hex);

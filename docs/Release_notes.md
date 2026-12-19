@@ -13,6 +13,7 @@ MQTT providers are now configured in the v2x-app-api instead of environment vari
 - **Only topics listed in the API are published**: other message types are skipped. This can stop NMI MAP, SPAT, TIM and SDSM, so check its topics before upgrading.
 - **ETX registration and connection** use the v3 endpoints.
 - **Metrics**: `mec-deposit.{nmi,av,mb}.mqtt.circuit.skipped` are replaced by `mec-deposit.provider.mqtt.dropped{provider,reason="circuit_open"}`.
+- **Deposit metrics** report success, and list a provider, only if the message was sent. Messages that were rate limited or had no connection used to count as sent.
 
 ### **Upgrade guide**
 
