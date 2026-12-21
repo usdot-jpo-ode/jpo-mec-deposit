@@ -28,8 +28,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.kafka.core.KafkaTemplate;
-import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties.MecDepositMetrics;
+import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.mqtt.EtxMqttProperties;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientSubType;
@@ -37,7 +37,6 @@ import us.dot.its.jpo.ode.mec.deposit.models.etx.EtxClientType;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.EtxMqttMessageFormat;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.GeoHashRoutedMsg;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.GeoRoutedMsg;
-import us.dot.its.jpo.ode.mec.deposit.models.etx.mqtt.MqttBrokerTarget;
 import us.dot.its.jpo.ode.mec.deposit.services.etx.mqtt.EtxMqttPublishService;
 
 /**
@@ -99,17 +98,14 @@ class GeohashMqttPublisherTest {
     metrics.setEnabled(true);
     when(mecDepositProperties.getMetrics()).thenReturn(metrics);
 
-    when(etxProperties.isMqttDepositorEnabled(any(MqttBrokerTarget.class), anyString()))
+    when(etxProperties.isMqttDepositorEnabled(anyString(), anyString()))
         .thenReturn(true);
     when(etxProperties.getClientType()).thenReturn(EtxClientType.SOFTWARE);
     when(etxProperties.getClientSubType()).thenReturn(EtxClientSubType.APPLICATION);
-    when(etxProperties.mqttTopicPrecision(any())).thenReturn(7);
 
     when(mqttProperties.getPrecision()).thenReturn(7);
     when(mqttProperties.getVendor()).thenReturn("test-vendor");
     when(mqttProperties.getMessageFormat()).thenReturn(EtxMqttMessageFormat.J2735);
-    when(mqttProperties.getBrokerType()).thenReturn(MqttBrokerTarget.ETX);
-    when(mqttProperties.isMultiBrokerEnabled()).thenReturn(false);
 
     publisher = new GeohashMqttPublisher(mecDepositProperties, etxProperties, mqttProperties,
         mqttService, registry, kafkaTemplate);
@@ -194,6 +190,7 @@ class GeohashMqttPublisherTest {
     byte[] kafkaPayload = buildInputGeoHashRoutedMsg(SAMPLE_BSM_BYTES, SAMPLE_GEOHASH);
     ArgumentCaptor<byte[]> payloadCaptor = ArgumentCaptor.forClass(byte[].class);
 
+    final long beforeEpochSec = Instant.now().getEpochSecond();
     publisher.geohashPublishListener(kafkaPayload);
     long afterEpochSec = Instant.now().getEpochSecond();
 
@@ -202,7 +199,6 @@ class GeohashMqttPublisherTest {
 
     assertTrue(decoded.hasTime(), "GeoRoutedMsg must include a deposit timestamp");
     long ts = decoded.getTime().getSeconds();
-    long beforeEpochSec = Instant.now().getEpochSecond();
     assertTrue(ts >= beforeEpochSec && ts <= afterEpochSec,
         "GeoRoutedMsg timestamp must fall within the deposit window");
   }

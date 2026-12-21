@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
@@ -37,6 +38,7 @@ import us.dot.its.jpo.ode.mec.deposit.models.provider.ProviderResponse;
  */
 @Slf4j
 @Component
+@DependsOn("removedSettingsCheck")
 public class ProviderRegistry {
   /** Waits between attempts: five retries over about a minute. */
   static final List<Duration> RETRY_DELAYS = List.of(Duration.ofSeconds(2), Duration.ofSeconds(5),

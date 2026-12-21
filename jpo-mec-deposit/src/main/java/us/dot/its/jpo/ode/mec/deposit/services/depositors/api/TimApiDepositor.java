@@ -10,6 +10,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import us.dot.its.jpo.ode.mec.deposit.MecDepositProperties;
+import us.dot.its.jpo.ode.mec.deposit.config.condition.ConditionalOnEtxProvider;
 import us.dot.its.jpo.ode.mec.deposit.etx.EtxProperties;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerClient;
 import us.dot.its.jpo.ode.mec.deposit.etx.partner.PartnerTokenManager;
@@ -22,9 +23,8 @@ import us.dot.its.jpo.ode.model.OdeTimData;
  */
 @Component
 @Slf4j
-@ConditionalOnProperty(
-    value = {"mec-deposit.etx.mqtt-brokers.etx.depositors.tim.api.enabled",
-        "mec-deposit.etx.enabled"},
+@ConditionalOnEtxProvider
+@ConditionalOnProperty(value = "mec-deposit.etx.mqtt-brokers.etx.depositors.tim.api.enabled",
     havingValue = "true")
 public class TimApiDepositor extends AbstractApiDepositor {
 
@@ -71,7 +71,7 @@ public class TimApiDepositor extends AbstractApiDepositor {
 
       handleProcessingSuccess(null, odeReceivedAt, depositedAt, asn1Hex);
     } catch (Exception e) {
-      handleProcessingError(e, null,
+      handleProcessingError(e,
           odeReceivedAt != null ? Instant.parse(odeReceivedAt).toEpochMilli() : 0, asn1Hex);
     }
   }
