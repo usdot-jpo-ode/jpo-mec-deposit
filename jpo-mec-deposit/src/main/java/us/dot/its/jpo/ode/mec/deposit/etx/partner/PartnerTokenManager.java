@@ -2,6 +2,7 @@ package us.dot.its.jpo.ode.mec.deposit.etx.partner;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 import us.dot.its.jpo.ode.mec.deposit.models.etx.partner.AuthToken;
 
 /**
@@ -31,8 +32,28 @@ public class PartnerTokenManager {
     return currentToken;
   }
 
+  /**
+   * Like {@link #getValidToken()}, but throws the sign-in error instead of logging it.
+   *
+   * @return Valid authentication token
+   * @throws RestClientException if signing in fails
+   */
+  public synchronized String requireValidToken() {
+    if (currentToken == null || System.currentTimeMillis() >= expirationTime) {
+      AuthToken authToken = partnerApiClient.requestToken();
+      if (authToken == null || authToken.getAccessToken() == null) {
+        throw new RestClientException("The API returned no token");
+      }
+      store(authToken);
+    }
+    return currentToken;
+  }
+
   private void refreshToken() {
-    AuthToken authToken = partnerApiClient.getToken();
+    store(partnerApiClient.getToken());
+  }
+
+  private void store(AuthToken authToken) {
     if (authToken != null) {
       currentToken = authToken.getAccessToken();
       // Set expiration 10 seconds before actual expiry to allow for processing time

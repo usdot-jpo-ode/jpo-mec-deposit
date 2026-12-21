@@ -3,6 +3,7 @@ package us.dot.its.jpo.ode.mec.deposit.etx.partner;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -224,18 +225,29 @@ public class PartnerClient {
     }
 
     try {
-      var request = new AuthTokenRequest(partnerApiProperties.getUsername(),
-          partnerApiProperties.getPassword());
-      HttpHeaders headers = new HttpHeaders();
-      headers.set("Content-Type", "application/json");
-      HttpEntity<AuthTokenRequest> entity = new HttpEntity<>(request, headers);
-
-      return restTemplate.postForObject(partnerApiProperties.getBaseUri() + "/auth/token", entity,
-          AuthToken.class);
+      return requestToken();
     } catch (Exception e) {
       log.error("Failed to obtain auth token", e);
       return null;
     }
+  }
+
+  /**
+   * Signs in to the Partner API, throwing on failure so callers can tell an unreachable API from
+   * rejected credentials.
+   *
+   * @return The authentication token
+   */
+  @Nullable
+  public AuthToken requestToken() {
+    var request = new AuthTokenRequest(partnerApiProperties.getUsername(),
+        partnerApiProperties.getPassword());
+    HttpHeaders headers = new HttpHeaders();
+    headers.set("Content-Type", "application/json");
+    HttpEntity<AuthTokenRequest> entity = new HttpEntity<>(request, headers);
+
+    return restTemplate.postForObject(partnerApiProperties.getBaseUri() + "/auth/token", entity,
+        AuthToken.class);
   }
 
   /**
@@ -325,6 +337,10 @@ public class PartnerClient {
     }
   }
 
+  private static boolean sameCoordinate(@Nullable BigDecimal saved, @Nullable BigDecimal current) {
+    return saved != null && current != null && saved.compareTo(current) == 0;
+  }
+
   /**
    * Checks if there is a valid registration at the given path.
    *
@@ -345,8 +361,8 @@ public class PartnerClient {
             && configData.getNetworkType().equals(partnerApiProperties.getNetworkType())
             && configData.getClientType().equals(etxProperties.getClientType())
             && configData.getClientSubType().equals(etxProperties.getClientSubType())
-            && configData.getMecLatitude().equals(partnerApiProperties.getMecLatitude())
-            && configData.getMecLongitude().equals(partnerApiProperties.getMecLongitude())) {
+            && sameCoordinate(configData.getMecLatitude(), partnerApiProperties.getMecLatitude())
+            && sameCoordinate(configData.getMecLongitude(), partnerApiProperties.getMecLongitude())) {
           valid = true;
         }
       } catch (IOException e) {
