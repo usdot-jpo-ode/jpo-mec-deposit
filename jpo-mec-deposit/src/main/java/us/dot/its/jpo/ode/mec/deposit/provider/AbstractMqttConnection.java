@@ -1,6 +1,7 @@
 package us.dot.its.jpo.ode.mec.deposit.provider;
 
 import java.util.function.Consumer;
+import org.springframework.lang.Nullable;
 import org.springframework.util.StringUtils;
 
 /**
@@ -55,10 +56,10 @@ abstract class AbstractMqttConnection<E extends Exception> implements MqttConnec
   }
 
   @Override
-  public final void publish(String topic, byte[] payload, int qos, boolean retain)
-      throws MqttConnectionException {
+  public final void publish(String topic, byte[] payload, int qos, boolean retain,
+      @Nullable Long expirySeconds) throws MqttConnectionException {
     try {
-      doPublish(topic, payload, qos, retain);
+      doPublish(topic, payload, qos, retain, expirySeconds);
     } catch (Exception e) {
       throw isQueueFull(e) ? new QueueFullException(e) : new MqttConnectionException(e);
     }
@@ -77,8 +78,8 @@ abstract class AbstractMqttConnection<E extends Exception> implements MqttConnec
 
   protected abstract void doConnect() throws E;
 
-  protected abstract void doPublish(String topic, byte[] payload, int qos, boolean retain)
-      throws E;
+  protected abstract void doPublish(String topic, byte[] payload, int qos, boolean retain,
+      @Nullable Long expirySeconds) throws E;
 
   protected abstract boolean isQueueFull(Exception e);
 

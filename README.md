@@ -197,6 +197,38 @@ When `ETX_MQTT_MESSAGE_FORMAT` is `j2735_gr`, ETX receives a `GeoRoutedMsg` prot
 
 See [sample.env](./sample.env) for all variables. Use a distinct `KAFKA_CONSUMER_GROUP_ID` and `MQTT_CLIENT_ID_PREFIX` for each deployment.
 
+#### Retained TIMs
+
+A TIM is retained, so that subscribers that connect later still get it, only if all of these hold:
+
+1. The provider uses MQTT 5 (its `version` in the API is `V5`). Retained messages need its message expiry.
+2. The provider's TIM publish topic in the API has `retain: true`.
+3. The message asks for it: every TIM from `topic.OdeTimJson`, and geohash messages whose `retain` field is set.
+
+A retained TIM expires when its last data frame ends (`startYear`, `startTime` and `durationTime`), or at a geohash message's `expiresAt`, at most after the topic's `messageExpirySeconds`, which the API requires on retained topics.
+
+A TIM that ends the TIM instead is published without retain, then an empty retained message clears its topics:
+- every data frame has a `durationTime` of 0;
+- or every data frame has already ended.
+
+A geohash message with `retain` whose `expiresAt` has passed only clears its topic. The kafka-producer clears a removed deployment this way, sending its message with `expiresAt` 0.
+
+The producer sends retained deployments on startup and change. It does not periodically refresh unchanged deployments. Set `messageExpirySeconds` to cover the intended deployment lifetime and leave broker-side retained expiry policies unset for these topics. The broker enforces the MQTT 5 Message Expiry Interval sent by jpo-mec-deposit. A shorter topic limit can remove an active deployment before a new subscriber joins. Indefinite deployments need republishing to outlive that limit.
+
+On MQTT 5, the topic expiry also applies to non-retained publications. A cancellation attempts an empty retained clear on every target even when the live cancellation was throttled. Clears bypass the rate limit.
+
+Each provider retries retained writes and clears that fail before MQTT client acceptance, once per second for up to five minutes. The in-memory queue holds at most 4,096 topics per provider. A newer write or clear supersedes any pending write on that topic. Retries subtract elapsed time from the expiry and never replay expired data. The original deposit result records the initial attempt. Broker refusals and failures after client acceptance are not retried here.
+
+Monitor `mec-deposit.provider.mqtt.retry.discarded` for capacity, expiry and timeout drops. A restart loses pending writes. After an extended outage, reconcile stale broker entries and restart the producer to republish active deployments.
+
+Give each TIM its own retained topic by ending the publish topic with a level named `packetId`, for example `TIM/unsigned/J2735/@/packetId`. mec-deposit replaces it with the TIM's packet ID in upper-case hex, read from the UPER bytes, or with `none` if the TIM has none or is signed (IEEE 1609.2), so signed TIMs in a cell share one retained topic. Subscribers use `TIM/unsigned/J2735/@/+`. Without that level, each geohash cell holds one retained TIM: the latest. ETX never gets retained messages.
+
+#### Retained MAPs
+
+For an API-managed broker, add its provider key to `MQTT_PROVIDERS` and enable `DEPOSITORS_GEOHASH_MQTT_ENABLED`. Configure MQTT 5, retention and expiry in the API. End the MAP publish topic with `/mapDeploymentId`, for example `MAP/DDOT/@/mapDeploymentId`. Subscribers can use `MAP/DDOT/@/+`.
+
+Deploy a producer with MAP field 6 support before enabling retained MAPs. The producer in v2x-app-api #41 only includes fields 1-5. The kafka-producer must include a positive `map_deployment_id` (protobuf field 6) on publications and clears. Two deployments in one cell then have separate topics. To remove one, the producer sends its MAP bytes and ID with `retain=true` and `expiresAt` set to the Unix epoch. The depositor clears only that topic. It skips retained MAP requests without an ID or the required topic suffix. Direct MAP feeds publish to the `live` level without retention.
+
 #### Monitoring
 
 Micrometer metrics are exposed for Prometheus scraping at `/actuator/prometheus` (port `8082`).
@@ -207,6 +239,8 @@ Micrometer metrics are exposed for Prometheus scraping at `/actuator/prometheus`
 | `mec-deposit.provider.mqtt.dropped{provider,reason}` | Not sent: `rate_limit`, `disconnected`, `circuit_open`, `max_pending` (client pending limit), `queue_full` (connection queue full), `error` or `refused` (by an MQTT 5 broker) |
 | `mec-deposit.provider.mqtt.skipped{provider,message.type}` | No usable topic or payload format |
 | `mec-deposit.provider.mqtt.format.mismatch{provider,message.type}` | Sent, but signed when it should be unsigned or the reverse |
+| `mec-deposit.provider.mqtt.retained{provider}` | Messages sent retained |
+| `mec-deposit.provider.mqtt.cleared{provider,reason}` | Retained messages cleared: `cancelled`, `expired` or `requested` (by the kafka-producer) |
 
 Messages on `METRICS_KAFKA_TOPIC` have `success: true` if the message was sent to at least one provider, and `mqttBrokerTargets` lists which. Otherwise `errorMessage` gives the reason. A message the broker refuses, for example because the account may not publish to the topic, still counts as sent. MQTT 5 brokers (a provider whose `version` in the API is `V5`) report refusals if the topic's QoS is 1 or 2: the first for each top topic level is logged, and all are counted as `refused`.
 

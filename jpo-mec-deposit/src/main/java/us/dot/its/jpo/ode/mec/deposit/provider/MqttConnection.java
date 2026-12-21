@@ -25,10 +25,11 @@ interface MqttConnection {
   /**
    * Sends a message without waiting; the outcome goes to the listener.
    *
+   * @param expirySeconds MQTT 5 message expiry; null for none. Ignored by MQTT 3.1.1.
    * @throws QueueFullException if too many messages are still being sent
    */
-  void publish(String topic, byte[] payload, int qos, boolean retain)
-      throws MqttConnectionException;
+  void publish(String topic, byte[] payload, int qos, boolean retain,
+      @Nullable Long expirySeconds) throws MqttConnectionException;
 
   /** Sends what is waiting, then disconnects. */
   void close() throws MqttConnectionException;

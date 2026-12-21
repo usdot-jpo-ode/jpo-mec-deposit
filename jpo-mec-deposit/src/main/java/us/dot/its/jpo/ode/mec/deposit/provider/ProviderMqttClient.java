@@ -2,6 +2,7 @@ package us.dot.its.jpo.ode.mec.deposit.provider;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,7 +21,7 @@ import org.springframework.lang.Nullable;
  * <p>One connection is created and kept until shutdown. This class retries the first attempt; after
  * that Paho reconnects by itself. The connection is never recreated, so the two can't race.
  *
- * <p>{@link #publish} never blocks. It throws if the client is disconnected, over the rate limit or
+ * <p>Publishing does not wait for broker acknowledgement. It throws if the client is disconnected, over the rate limit or
  * has too many messages waiting. After repeated failures messages are dropped without trying, until
  * the client reconnects or {@value #CIRCUIT_RETRY_SECONDS} seconds pass. Every drop is counted in
  * {@code mec-deposit.provider.mqtt.dropped}, and drops are logged once a minute.
@@ -50,6 +51,7 @@ public class ProviderMqttClient implements AutoCloseable {
     }
   }
 
+  private final RetainedWrites retained;
   private final Settings settings;
   private final MeterRegistry registry;
   private final MqttConnection connection;
@@ -82,7 +84,14 @@ public class ProviderMqttClient implements AutoCloseable {
     }
     int rate = Math.max(settings.publishRate(), 1);
     availableTokens = new AtomicInteger(rate);
-    scheduler.scheduleAtFixedRate(() -> availableTokens.set(rate), 1, 1, TimeUnit.SECONDS);
+    retained = new RetainedWrites(Clock.systemUTC(),
+        (topic, data, qos, expiry) -> send(topic, data, qos, true, expiry),
+        () -> registry.counter("mec-deposit.provider.mqtt.retry.discarded",
+            "provider", settings.provider()).increment());
+    scheduler.scheduleAtFixedRate(() -> {
+      availableTokens.set(rate);
+      retained.retry();
+    }, 1, 1, TimeUnit.SECONDS);
     scheduler.scheduleAtFixedRate(this::logDrops, 1, 1, TimeUnit.MINUTES);
     scheduler.execute(this::connect);
   }
@@ -94,16 +103,31 @@ public class ProviderMqttClient implements AutoCloseable {
    * @throws MessageNotSentException if the message was dropped
    */
   public void publish(String topic, byte[] payload, boolean retain) {
-    publish(topic, payload, null, retain);
+    publish(topic, payload, null, retain, null);
   }
 
   /**
    * Hands a message to the connection for sending; see {@link #publish(String, byte[], boolean)}.
    *
+   * <p>Failed retained MQTT 5 submissions are retried in memory. The caller still sees the
+   * original failure, so an enqueued retry is never counted as a successful deposit.
+   *
    * @param qos QoS to publish with; null for the provider's default
+   * @param expirySeconds MQTT 5 message expiry; null for none. Ignored by MQTT 3.1.1.
    * @throws MessageNotSentException if the message was dropped
    */
-  public void publish(String topic, byte[] payload, @Nullable Integer qos, boolean retain) {
+  public void publish(String topic, byte[] payload, @Nullable Integer qos, boolean retain,
+      @Nullable Long expirySeconds) {
+    int effectiveQos = qos == null ? settings.qos() : qos;
+    if (retain && settings.mqttV5()) {
+      retained.publish(topic, payload, effectiveQos, expirySeconds);
+    } else {
+      send(topic, payload, effectiveQos, retain, expirySeconds);
+    }
+  }
+
+  private void send(String topic, byte[] payload, int qos, boolean retain,
+      @Nullable Long expirySeconds) {
     if (circuitOpen && System.nanoTime() - circuitRetryAtNanos < 0) {
       throw dropped("circuit_open");
     }
@@ -111,14 +135,18 @@ public class ProviderMqttClient implements AutoCloseable {
       recordFailure();
       throw dropped("disconnected");
     }
-    if (availableTokens.getAndUpdate(current -> current > 0 ? current - 1 : 0) == 0) {
+    // Clearing a retained message is exempt: if it were dropped, a cancelled TIM would stay
+    // retained until it expires.
+    boolean clearsRetained = retain && payload.length == 0;
+    if (!clearsRetained
+        && availableTokens.getAndUpdate(current -> current > 0 ? current - 1 : 0) == 0) {
       throw dropped("rate_limit");
     }
     if (connection.pendingCount() >= MAX_PENDING) {
       throw dropped("max_pending");
     }
     try {
-      connection.publish(topic, payload, qos == null ? settings.qos() : qos, retain);
+      connection.publish(topic, payload, qos, retain, expirySeconds);
     } catch (QueueFullException e) {
       // The connection works, so this doesn't count toward pausing.
       throw dropped("queue_full");
@@ -132,6 +160,11 @@ public class ProviderMqttClient implements AutoCloseable {
 
   public boolean isConnected() {
     return connection.isConnected();
+  }
+
+  /** Whether the client uses MQTT 5, which retained messages need for their expiry. */
+  public boolean isMqttV5() {
+    return settings.mqttV5();
   }
 
   /** Sends what is waiting, then disconnects. */
