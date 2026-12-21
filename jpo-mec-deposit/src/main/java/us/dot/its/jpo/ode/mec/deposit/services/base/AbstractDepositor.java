@@ -124,15 +124,22 @@ public abstract class AbstractDepositor {
       return;
     }
 
-    String errorMessage = e.getMessage();
     log.error("Error processing {} message", messageType, e);
+    Set<String> topics = e instanceof MqttFanoutException fanout ? fanout.getTopics() : null;
+    publishFailure(e.getMessage(), topics, odeReceivedAtMillis, asn1Hex, messageType);
+  }
 
+  /** Reports that a message was not deposited. */
+  protected void publishFailure(String errorMessage, @Nullable Set<String> topics,
+      long odeReceivedAtMillis, String asn1Hex, EtxMessageType detectedMessageType) {
+    if (!mecDepositProperties.getMetrics().isEnabled()) {
+      return;
+    }
     long nowMillis = Instant.now().toEpochMilli();
 
     publishMetrics(EtxDepositMetrics.builder().depositorType(getDepositorType())
-        .messageType(messageType).odeReceivedAt(odeReceivedAtMillis).mecDepositedAt(nowMillis)
-        .success(false).errorMessage(errorMessage)
-        .topics(e instanceof MqttFanoutException fanout ? fanout.getTopics() : null)
+        .messageType(detectedMessageType).odeReceivedAt(odeReceivedAtMillis)
+        .mecDepositedAt(nowMillis).success(false).errorMessage(errorMessage).topics(topics)
         .asn1Hex(asn1Hex).build());
     errorCounter.increment();
   }

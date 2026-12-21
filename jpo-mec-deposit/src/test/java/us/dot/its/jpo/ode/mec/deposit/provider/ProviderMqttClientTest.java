@@ -44,6 +44,16 @@ class ProviderMqttClientTest {
         .until(condition::getAsBoolean);
   }
 
+  /** The reason a message was dropped, or null if it was sent. */
+  private static String publishFails(ProviderMqttClient client) {
+    try {
+      client.publish("a", new byte[] {1}, false);
+      return null;
+    } catch (MessageNotSentException e) {
+      return e.getMessage();
+    }
+  }
+
   @Test
   void signsInAndPublishes() throws Exception {
     try (FakeBroker broker = new FakeBroker();
@@ -65,9 +75,11 @@ class ProviderMqttClientTest {
     try (FakeBroker broker = new FakeBroker();
         ProviderMqttClient client = client(broker.port(), 1)) {
       await(client::isConnected);
+      int notSent = 0;
       for (int i = 0; i < 20; i++) {
-        client.publish("a", new byte[] {1}, false);
+        notSent += publishFails(client) == null ? 0 : 1;
       }
+      assertEquals(notSent, dropped("rate_limit"));
       assertTrue(dropped("rate_limit") >= 18);
     }
   }
@@ -79,13 +91,11 @@ class ProviderMqttClientTest {
       unusedPort = socket.getLocalPort();
     }
     try (ProviderMqttClient client = client(unusedPort, 100)) {
-      client.publish("a", new byte[] {1}, false);
-      client.publish("a", new byte[] {1}, false);
-      await(() -> dropped("disconnected") == 2);
-      await(() -> {
-        client.publish("a", new byte[] {1}, false);
-        return dropped("circuit_open") > 0;
-      });
+      assertEquals("disconnected", publishFails(client));
+      assertEquals("disconnected", publishFails(client));
+      assertEquals("circuit_open", publishFails(client));
+      assertEquals(2, dropped("disconnected"));
+      assertEquals(1, dropped("circuit_open"));
       assertFalse(client.isConnected());
     }
   }
@@ -100,10 +110,27 @@ class ProviderMqttClientTest {
     assertFalse(settings.toString().contains("-x"));
   }
 
+  @Test
+  void invalidTopicRecordsErrorDropAndBrokerCloseDisconnects() throws Exception {
+    try (FakeBroker broker = new FakeBroker();
+        ProviderMqttClient client = client(broker.port(), 100)) {
+      await(client::isConnected);
+
+      var e = assertThrows(MessageNotSentException.class,
+          () -> client.publish("bad/#", new byte[] {1}, false));
+      assertEquals("error", e.getMessage());
+      assertEquals(1, dropped("error"));
+
+      broker.close();
+      await(() -> !client.isConnected());
+    }
+  }
+
   /** Accepts connections and records the body of each packet by type. */
   private static final class FakeBroker implements AutoCloseable {
     private final ServerSocket server;
     private final BlockingQueue<byte[]> packets = new LinkedBlockingQueue<>();
+    private volatile Socket clientSocket;
 
     FakeBroker() throws IOException {
       this.server = new ServerSocket(0, 5, InetAddress.getByName("localhost"));
@@ -125,6 +152,7 @@ class ProviderMqttClientTest {
 
     private void serve() {
       try (Socket socket = server.accept()) {
+        clientSocket = socket;
         DataInputStream in = new DataInputStream(socket.getInputStream());
         while (true) {
           int type = in.readUnsignedByte() >> 4;
@@ -145,6 +173,10 @@ class ProviderMqttClientTest {
 
     @Override
     public void close() throws IOException {
+      Socket socket = clientSocket;
+      if (socket != null) {
+        socket.close();
+      }
       server.close();
     }
   }
