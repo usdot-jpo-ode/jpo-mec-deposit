@@ -90,6 +90,8 @@ services:
       - DEPOSITORS_SDSM_MQTT_KAFKA_TOPIC=${DEPOSITORS_SDSM_MQTT_KAFKA_TOPIC}
       - DEPOSITORS_GEOHASH_MQTT_ENABLED=${DEPOSITORS_GEOHASH_MQTT_ENABLED}
       - DEPOSITORS_GEOHASH_MQTT_KAFKA_TOPIC=${DEPOSITORS_GEOHASH_MQTT_KAFKA_TOPIC}
+      # Leave health details hidden unless explicitly enabled.
+      - MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS
       # Optional per-broker overrides — list-without-value syntax so Docker Compose only
       # injects the variable when it is explicitly defined in .env or the shell.
       # When absent, Spring falls through to the shared DEPOSITORS_* default in
